@@ -14,7 +14,8 @@ import {
   type DocumentLibraryEntry,
 } from '../persistence/documentLibraryService';
 import { IndexedDbDocumentLibraryStore } from '../persistence/documentLibraryStore';
-import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { LIBRARY_DOCUMENT, LIBRARY_ENTRY } from '../../test/documentLibrary';
+import { failStorage, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 
 function createEntry(overrides: Partial<DocumentLibraryEntry> = {}): DocumentLibraryEntry {
   return { id: 'doc-1', name: 'Poster', createdAt: 100, updatedAt: 100, fonts: [], ...overrides };
@@ -155,7 +156,7 @@ describe('loadDocumentLibrarySession', () => {
 
   it('starts with an unknown library when it cannot be listed', async () => {
     const library = await createLibraryWithPoster();
-    vi.spyOn(library, 'listEntries').mockRejectedValue(new Error('database gone'));
+    failStorage('getAll', { key: LIBRARY_ENTRY, error: new Error('database gone') });
 
     await loadDocumentLibrarySession({
       hasWorkingCopy: true,
@@ -172,7 +173,7 @@ describe('loadDocumentLibrarySession', () => {
 
   it('treats the working copy as never saved when its saved version cannot be read', async () => {
     const library = await createLibraryWithPoster();
-    vi.spyOn(library, 'loadDocument').mockRejectedValue(new Error('corrupt'));
+    failStorage('get', { key: LIBRARY_DOCUMENT, error: new Error('corrupt') });
 
     await loadDocumentLibrarySession({
       hasWorkingCopy: true,

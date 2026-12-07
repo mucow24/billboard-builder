@@ -10,7 +10,9 @@ import { serializeProjectDocument } from '../document/documentSchema';
 import type { ProjectDocument } from '../document/documentTypes';
 import { DocumentLibraryService, type DocumentLibraryEntry } from './documentLibraryService';
 import { IndexedDbDocumentLibraryStore } from './documentLibraryStore';
-import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
+import { LIBRARY_DOCUMENT, LIBRARY_PREVIEW } from '../../test/documentLibrary';
+import { failStorage, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 
 // Real timers throughout: fake-indexeddb completes requests on macrotasks.
 freshIndexedDbPerTest();
@@ -147,13 +149,13 @@ describe('DocumentLibraryService', () => {
   });
 
   it('leaves out previews it cannot read', async () => {
-    const store = new IndexedDbDocumentLibraryStore();
-    vi.spyOn(store, 'readPreviews').mockResolvedValue([
-      { id: 'good', preview: 'data:image/png;base64,AAA' },
-      { id: 'empty', preview: '' },
-      'not a preview',
-    ]);
-    const service = new DocumentLibraryService(store);
+    // Stored as they are, past the store's own writes.
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+      store.put({ id: 'good', preview: 'data:image/png;base64,AAA' }, `${LIBRARY_PREVIEW}good`);
+      store.put({ id: 'empty', preview: '' }, `${LIBRARY_PREVIEW}empty`);
+      store.put('not a preview', `${LIBRARY_PREVIEW}not-a-preview`);
+    });
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
 
     await expect(service.loadPreviews()).resolves.toEqual({ good: 'data:image/png;base64,AAA' });
   });
@@ -202,9 +204,8 @@ describe('DocumentLibraryService', () => {
   });
 
   it('keeps working after an operation has failed', async () => {
-    const store = new IndexedDbDocumentLibraryStore();
-    vi.spyOn(store, 'write').mockRejectedValueOnce(new Error('disk full'));
-    const service = new DocumentLibraryService(store);
+    failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('disk full') });
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
 
     await expect(service.save(createEntry(), createDocument(), null)).rejects.toThrow('disk full');
     await service.save(createEntry(), createDocument(), null);

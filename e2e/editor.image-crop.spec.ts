@@ -19,6 +19,7 @@ import {
   dragEmptyCanvas,
   movePointerToCanvasPoint,
   releasePointer,
+  type CanvasPoint,
 } from './support/canvas';
 import { openLayersTab, openPropertiesTab } from './support/panels';
 import {
@@ -35,6 +36,7 @@ import {
   hasLineHandles,
   hasShapeHandles,
   isMounted,
+  pannedBy,
   pointOf,
   readState,
 } from './support/harness';
@@ -54,6 +56,17 @@ async function expectCropMode(page: Page) {
   expect(hasShapeHandles(state)).toBe(false);
   expect(hasLineHandles(state)).toBe(false);
   return state.cropSession!;
+}
+
+/** The angle in degrees the pointer turned about `middle`, going from `start` to `end`. */
+function turnAbout(middle: CanvasPoint, start: CanvasPoint, end: CanvasPoint) {
+  const angle = (point: CanvasPoint) => Math.atan2(point.y - middle.y, point.x - middle.x);
+  return ((angle(end) - angle(start)) * 180) / Math.PI;
+}
+
+/** The middle of an unturned box. */
+function middleOf(box: { x: number; y: number; width: number; height: number }): CanvasPoint {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 test.describe('editor image crop', () => {
@@ -208,10 +221,13 @@ test.describe('editor image crop', () => {
         x: cropSession.previewItem.x + cropSession.previewItem.width / 2,
         y: cropSession.previewItem.y + cropSession.previewItem.height / 2,
       };
-      await dragEmptyCanvas(page, cropCenter, { x: cropCenter.x + 18, y: cropCenter.y + 10 });
+      // Across, 18 canvas px are 11.25 source px (115 in 184); down, 10 are
+      // 6.67 (60 in 90). With Ctrl, so nothing snaps.
+      await dragEmptyCanvas(page, cropCenter, { x: cropCenter.x + 18, y: cropCenter.y + 10 }, { ctrlKey: true });
 
       cropSession = await expectCropMode(page);
-      expect(cropSession.crop.x).toBeLessThan(20);
+      expect(cropSession.crop.x).toBeCloseTo(20 - 11.25, 5);
+      expect(cropSession.crop.y).toBeCloseTo(10 - (10 * 60) / 90, 5);
 
       await clickEmptyCanvas(page, { x: 120, y: 120 });
       await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
@@ -655,13 +671,15 @@ test.describe('editor image crop', () => {
     if (!fullRotater) {
       throw new Error('Expected a full-image rotater.');
     }
-    await dragEmptyCanvas(page, fullRotater, {
+    const turnTo = {
       x: cropSession.fullImageItem.x + cropSession.fullImageItem.width + 40,
       y: cropSession.fullImageItem.y + cropSession.fullImageItem.height / 2,
-    });
+    };
+    const turn = turnAbout(middleOf(cropSession.fullImageItem), fullRotater, turnTo);
+    await dragEmptyCanvas(page, fullRotater, turnTo);
 
     cropSession = await expectCropMode(page);
-    expect(Math.abs(cropSession.fullImageItem.rotation)).toBeGreaterThan(10);
+    expect(cropSession.fullImageItem.rotation).toBeCloseTo(turn, 5);
 
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
@@ -810,7 +828,9 @@ test.describe('editor image crop', () => {
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))),
     );
     const during = (await expectCropMode(page)).fullImageItem;
-    expect(during.x).toBeGreaterThan(before + 100);
+    // By the pointer's travel across, in canvas px.
+    const { zoom } = (await readState(page)).viewport;
+    expect(during.x).toBeCloseTo(before + (over.x - Math.round(press.x)) / zoom, 3);
     await expect(resetCrop).toBeDisabled();
     await page.mouse.up();
     // The first move after the release has no button held.
@@ -857,8 +877,10 @@ test.describe('editor image crop', () => {
 
     const after = await expectCropMode(page);
     const viewportAfter = (await readState(page)).viewport;
-    expect(viewportAfter.panX).toBeGreaterThan(viewportBefore.panX + 20);
-    expect(viewportAfter.panY).toBeGreaterThan(viewportBefore.panY + 10);
+    // By the pointer's travel, on whole device pixels.
+    const panned = await pannedBy(page, viewportBefore, { x: 120, y: 60 });
+    expect(viewportAfter.panX).toBeCloseTo(panned.panX, 5);
+    expect(viewportAfter.panY).toBeCloseTo(panned.panY, 5);
     expect({ x: after.fullImageItem.x, y: after.fullImageItem.y }).toEqual({ x: before.fullImageItem.x, y: before.fullImageItem.y });
   });
 
@@ -973,13 +995,15 @@ test.describe('editor image crop', () => {
       throw new Error('Expected crop and full-image handles.');
     }
 
-    await dragEmptyCanvas(page, fullRotater, {
+    const turnTo = {
       x: cropSession.fullImageItem.x + cropSession.fullImageItem.width + 40,
       y: cropSession.fullImageItem.y + cropSession.fullImageItem.height / 2,
-    });
+    };
+    const turn = turnAbout(middleOf(cropSession.fullImageItem), fullRotater, turnTo);
+    await dragEmptyCanvas(page, fullRotater, turnTo);
 
     cropSession = await expectCropMode(page);
-    expect(Math.abs(cropSession.fullImageItem.rotation)).toBeGreaterThan(10);
+    expect(cropSession.fullImageItem.rotation).toBeCloseTo(turn, 5);
     expect(cropSession.previewItem.rotation).toBe(0);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.x).toBeCloseTo(initialTopLeft.x, 1);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.y).toBeCloseTo(initialTopLeft.y, 1);
@@ -1001,7 +1025,7 @@ test.describe('editor image crop', () => {
     } | undefined;
     expect(savedImage).toBeDefined();
     expect(savedImage?.rotation).toBe(0);
-    expect(Math.abs(savedImage?.sourceTransform?.rotation ?? 0)).toBeGreaterThan(10);
+    expect(savedImage?.sourceTransform?.rotation).toBeCloseTo(turn, 5);
 
     await openFreshEditor(page);
     await uploadProject(page, savedProject as Record<string, unknown>, 'crop-source-rotate-reload.json');
@@ -1009,7 +1033,7 @@ test.describe('editor image crop', () => {
     await doubleClickItem(page, 'crop-source-rotate-image');
 
     cropSession = await expectCropMode(page);
-    expect(Math.abs(cropSession.fullImageItem.rotation)).toBeGreaterThan(10);
+    expect(cropSession.fullImageItem.rotation).toBeCloseTo(turn, 5);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.x).toBeCloseTo(initialTopLeft.x, 1);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.y).toBeCloseTo(initialTopLeft.y, 1);
   });

@@ -9,11 +9,9 @@ import {
   removeFavoriteFont,
   saveFavoriteFont,
 } from '../persistence/favoriteFontsService';
-import * as favoriteFontsService from '../persistence/favoriteFontsService';
-import { defaultFavoriteLibraryService } from '../persistence/favoriteLibraryService';
 import { CANVAS_STORE_NAME, runTransaction } from '../persistence/indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from '../persistence/setAsideStore';
-import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { failStorage, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import { fontList, listAvailableFont } from '../fonts/fontRegistry';
 import { useEditorStore } from '../state/store';
 import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
@@ -126,22 +124,21 @@ describe('favorite fonts', () => {
 
     it('says so on screen when the favorites cannot be read', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
-      vi.stubGlobal('indexedDB', undefined);
-      // The favorite objects are read beside them, and say so too: here they are read.
-      vi.spyOn(defaultFavoriteLibraryService, 'load').mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
+      // Their keys cannot be read; the favorite objects, read beside them, can.
+      failStorage('getAllKeys', { key: 'favorite-font:', error: new Error('The disk is gone.') });
 
       const { result } = await renderReadController();
 
       expect(result.current.favoriteFontNames).toBeNull();
       expect(useAppStatus.getState().errorMessage).toBe(
-        'Failed to load favorite fonts: IndexedDB is unavailable.',
+        'Failed to load favorite fonts: The disk is gone.',
       );
     });
 
     it("says so on screen when an older build's payload it cannot read cannot be set aside", async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
-      vi.spyOn(favoriteFontsService, 'setAsideFavoriteFonts').mockRejectedValue(new Error('Quota exceeded.'));
+      failStorage('put', { key: 'unreadable:' });
       await renderReadController();
 
       await waitFor(() =>
