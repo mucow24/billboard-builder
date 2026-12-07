@@ -3,7 +3,7 @@ import type { Point } from '../../geometry/transform2d';
 import { cancelGesture, contextChanged, dropGesture, refitFrame } from './gestureContext';
 import { escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
 import { buildPendingDrag, dragInputsOf } from './gestureDrags';
-import { press, pressTargetOf } from './gesturePress';
+import { press, pressTargetOf, withBareGenerator } from './gesturePress';
 import { moveViewport, pressViewport, releaseViewport } from './gestureViewport';
 import {
   isCropDrag,
@@ -214,10 +214,13 @@ type PressEvent = Extract<GestureEvent, { type: 'press' }>;
 /** The right button presses nothing (Pixi reports it as `rightdown`, which no target listens to). */
 const RIGHT_BUTTON = 2;
 
-/** The press on the target it is decided on (pressTargetOf). */
-const decided = (event: PressEvent, ctx: GestureContext): PressEvent => ({
+/**
+ * The press on the target it is decided on (pressTargetOf), after a press
+ * that landed on nothing went to a generator under it (withBareGenerator).
+ */
+const decided = (state: GestureState, event: PressEvent, ctx: GestureContext): PressEvent => ({
   ...event,
-  target: pressTargetOf(event.target, event.button, ctx.tool),
+  target: pressTargetOf(withBareGenerator(state, event.target, event.at.canvas, ctx), event.button, ctx.tool),
 });
 
 /**
@@ -271,7 +274,7 @@ function stepEvent(state: GestureState, event: GestureEvent, ctx: GestureContext
   switch (event.type) {
     case 'press': {
       if (event.button === RIGHT_BUTTON) return unchanged(state);
-      const pressed = decided(event, ctx);
+      const pressed = decided(state, event, ctx);
       // A press the viewport takes (pan, the zoom box) goes no further.
       const result = pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, pressed.pan, ctx) ?? press(state, pressed, ctx);
       return withLastSample(recordBeforePress(state, result, ctx), pressed.at, pressed.mods);

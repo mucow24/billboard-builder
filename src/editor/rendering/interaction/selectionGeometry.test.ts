@@ -2,12 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createLineItem, createRectangleItem } from '../../document/documentDefaults';
 
-import {
-  getItemAABB,
-  getRigidTurn,
-  getSelectionFrameForRotation,
-  itemIntersectsSelectionRect,
-} from './selectionGeometry';
+import { getRigidTurn, getSelectionFrameForRotation, itemIntersectsSelectionRect } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import { rotatePoint } from '../../geometry/transform2d';
 
 const points = [

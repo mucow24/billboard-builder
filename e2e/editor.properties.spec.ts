@@ -279,7 +279,7 @@ test.describe('editor properties flows', () => {
     await page.getByRole('option', { name: 'Georgia', exact: true }).click();
     await expect(page.getByTestId('font-family-picker-trigger')).toContainText('Georgia');
     await page.getByRole('button', { name: 'Bold' }).click();
-    await page.getByRole('button', { name: 'Align center' }).click();
+    await page.getByRole('button', { name: 'Align center', exact: true }).click();
     await page.getByRole('button', { name: 'Align middle' }).click();
 
     await page.getByRole('button', { name: 'Advanced text' }).click();
@@ -874,8 +874,8 @@ test.describe('editor properties flows', () => {
 
     const bold = page.getByRole('button', { name: 'Bold' });
     const italic = page.getByRole('button', { name: 'Italic' });
-    const alignOn = await look(page.getByRole('button', { name: 'Align left' }));
-    const alignOff = await look(page.getByRole('button', { name: 'Align center' }));
+    const alignOn = await look(page.getByRole('button', { name: 'Align left', exact: true }));
+    const alignOff = await look(page.getByRole('button', { name: 'Align center', exact: true }));
     expect(alignOn.background).not.toBe(alignOff.background);
 
     await expect(bold).toHaveAttribute('aria-pressed', 'true');

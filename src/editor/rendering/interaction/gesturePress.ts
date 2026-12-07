@@ -27,7 +27,8 @@ import { createCreateSession, createGroupResizeSession, createGroupRotateSession
 import { type InteractionSession } from './interactionSession';
 import { cyclesSelection, togglesSelection } from './modifiers';
 import { DOUBLE_CLICK_MAX_POINTER_DELTA, DOUBLE_CLICK_MS, pairPress, type ItemPress } from './itemDoubleClick';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
+import { generatorUnderBarePoint } from './generatorHitMap';
 
 /*
  * The press decisions of the gesture machine: what a press on the canvas, an item, a handle or crop mode's frame
@@ -396,6 +397,19 @@ function pressCrop(
 }
 
 const LEFT_BUTTON = 0;
+
+/**
+ * A press on the canvas goes to the top-most generator whose box holds it,
+ * when one does: a generator takes the pointer only where it shows (its hit
+ * area, generatorShowsAt), and over a part of it that shows nothing the
+ * press went through it to what was under it, or here, to nothing. A locked
+ * generator takes no press, as anywhere.
+ */
+export function withBareGenerator(state: GestureState, target: PressTarget, point: Point, ctx: GestureContext): PressTarget {
+  if (target.kind !== 'canvas') return target;
+  const generator = generatorUnderBarePoint(renderedItemsOf(state, ctx.scene), point, (item) => !isItemLocked(item, ctx));
+  return generator ? { kind: 'item', itemId: generator.id, nodeId: generator.selectableNodeId } : target;
+}
 
 /**
  * The target a press is decided on. A press on an item under another tool

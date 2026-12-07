@@ -6,7 +6,7 @@ import { resolveInteractionSession } from './resolveSession';
 import { type InteractionSession, type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import { createRectangleItem, createTextItem } from '../../document/documentDefaults';
 import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 
