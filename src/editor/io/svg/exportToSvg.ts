@@ -45,8 +45,8 @@ async function resolveFontOutlines(doc: ProjectDocument, items: TextCanvasItem[]
 
 /**
  * What the export makes of a text's outlines (`read`): the canvas draws the
- * text, but the export refuses whatever it would draw wrongly (decision 13 of
- * docs/reviews/plan-to-a-2026-12-03.md: block, as for system fonts). A family
+ * text, but the export refuses whatever it would draw wrongly (it blocks, as
+ * for system fonts). A family
  * that has no registered file is drawn by a system font, unless `doc` stores a
  * file of it, which then did not register: the font is missing. So is the
  * file of `run`'s own weight and style where another file of the family draws

@@ -10,9 +10,8 @@ import { isSession, type GestureContext, type PressTarget } from './gestureTypes
 import { NO_MODIFIERS } from './modifiers';
 
 // The gesture machine's rows for selections that cannot move: a lock on,
-// under or around a selected node, or a generator (E9, ported from the hook
-// test: each title is the old test's, H77, H78 and H107 to H120 of the E9
-// ledger in docs/reviews/progress/pr-13b.md). The old tests' reads of the
+// under or around a selected node, or a generator (ported from the hook
+// test: each title is the old test's). The old tests' reads of the
 // hook's selectionLocked and selectionHasGenerator are read from the stage
 // view since 4.5 (stageView.test.ts). Presses have the
 // left button and no Alt, as the old tests' did.

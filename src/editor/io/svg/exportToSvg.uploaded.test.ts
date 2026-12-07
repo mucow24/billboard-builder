@@ -77,7 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Condition I of decision 12: an export completes with the shaper for every
+// An export completes with the shaper for every
 // kind of file a font can come in.
 describe('SVG export of text in an uploaded font', () => {
   it('outlines an uploaded TrueType file', async () => {

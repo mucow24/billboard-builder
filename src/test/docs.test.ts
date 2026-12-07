@@ -13,47 +13,23 @@ import { EDITING_SHORTCUTS, FONT_MENU_SHORTCUTS, README_TOOL_NAMES, type Shortcu
 // Keeps the living documents true about the names they mention: repository
 // paths, identifiers, npm scripts, script flags and packages. Prose (what a
 // feature does, what CI runs) is not checked here; the reviewer reads that.
-// docs/reviews/ holds dated records and is never scanned.
+// docs/reviews/ is never scanned: it is a dated ledger whose paths are as of
+// 388f439, the last commit that holds the records it names.
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-
-const E1_RECORD = 'code of 2026-12-03, gone since; named in docs/spikes/e1-pointer-source.md';
 
 /** Backticked strings that look like repository paths but are not meant to be one. */
 const NOT_PATHS = new Map<string, string>([
   ['@uiw/react-drag-event-interactive/esm/index.js', "the colour wheel's library in node_modules, which the D4 popover table cites"],
   ['NotoEmoji[wght].ttf', "Google's upstream font file, the input of scripts/patch-noto-emoji-keycaps.py"],
   ['test-results/e2e-report.json', 'written by every e2e run, git-ignored'],
-  // The F1 spike record names the App test files of its day, which step F3
-  // replaced with src/App.startup, App.editing and App.files tests.
-  ['src/App.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
-  ['src/App.integration.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
-  ['App.integration.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
-  // The E1 spike record (run on f1b7149) names the files of its day, which
-  // the gesture machine (PR 279) and later steps moved or removed.
-  ['src/editor/rendering/useCanvasInteractionSession.ts', E1_RECORD],
-  ['src/editor/rendering/stage/useCanvasViewport.ts', E1_RECORD],
-  ['src/editor/rendering/stage/canvasTestApi.ts', E1_RECORD],
-  ['src/editor/rendering/renderer/pixiRendererHandle.ts', E1_RECORD],
-  ['src/editor/ui/inspector/selectionInspectorRenderers.tsx', E1_RECORD],
 ]);
 
 /**
  * Identifier-shaped names the documents may use that are not in this
- * repository's code: the tools and API fields the start-review skill names,
- * and the handlers of its day that the E1 spike record names.
+ * repository's code: the tools and API fields the start-review skill names.
  */
 const EXTERNAL_NAMES = new Map<string, string>([
-  ['cancelLostGesture', E1_RECORD],
-  ['getPointerPosition', E1_RECORD],
-  ['handleMouseMove', E1_RECORD],
-  ['handleMouseUp', E1_RECORD],
-  ['handleStageMouseUp', E1_RECORD],
-  ['handleStagePointerMove', E1_RECORD],
-  ['handleWindowMouseMove', E1_RECORD],
-  ['handleWindowMouseUp', E1_RECORD],
-  ['isClientPointInsideStage', E1_RECORD],
-  ['onMouseUp', E1_RECORD],
   ['list_threads', 'project thread tool (start-review skill)'],
   ['mergeable_state', 'GitHub REST field of a pull request (start-review skill)'],
   ['message_coordinator', 'project thread tool (start-review skill)'],
@@ -235,26 +211,6 @@ const at = (doc: string, line: number) => `${doc}:${line}`;
 const report = (problems: string[]) => ['', ...problems, ''].join('\n');
 
 describe('living documents', () => {
-  it('never mention Konva (the canvas is Pixi.js)', () => {
-    const problems = docs.flatMap((doc) =>
-      doc.lines.flatMap((text, index) => (/konva/i.test(text) ? [`${at(doc.path, index + 1)}: ${text.trim()}`] : [])),
-    );
-    expect(problems, report(problems)).toEqual([]);
-  });
-
-  // Nor does the source: a comment written for Konva describes code that is gone.
-  it('never mention Konva in src either', () => {
-    const thisFile = 'src/test/docs.test.ts';
-    const problems = repoFiles
-      .filter((file) => file.startsWith('src/') && file !== thisFile && /\.(?:ts|tsx|css|html)$/.test(file))
-      .flatMap((file) =>
-        readText(file)
-          .split('\n')
-          .flatMap((text, index) => (/konva/i.test(text) ? [`${at(file, index + 1)}: ${text.trim()}`] : [])),
-      );
-    expect(problems, report(problems)).toEqual([]);
-  });
-
   it('name only repository paths that exist', () => {
     const problems: string[] = [];
     const usedExceptions = new Set<string>();

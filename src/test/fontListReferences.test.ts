@@ -11,7 +11,7 @@ import { parseFontSourceName } from '../editor/fonts/fontModel';
 import { fontList, listAvailableFont, resetFontRegistry } from '../editor/fonts/fontRegistry';
 
 /*
- * Step IOD/F3 moved the editor's font list from the store to the font
+ * A change moved the editor's font list from the store to the font
  * registry. It changed where the list comes from, and nothing a saved document
  * references: these tests pin that, against the references recorded in the
  * snapshot when the step was made (each the first file of its family, in

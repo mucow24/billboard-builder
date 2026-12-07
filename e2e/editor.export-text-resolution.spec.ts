@@ -198,7 +198,7 @@ test.describe('PNG export of text, at the export\'s own resolution (B3)', () => 
   // were. The screen's pixels are compared above 1:1 only: below it, on the
   // NVIDIA card the suite runs on, two captures of an unchanged screen differ
   // along quad diagonals by themselves (runs of 3 to 5 pixels, 46 to 61
-  // levels; B6, docs/reviews/b6-shimmer-measurement.md).
+  // levels; B6).
   for (const { scale, percent } of [
     { scale: 1.5, percent: 50 },
     { scale: 1.5, percent: 300 },

@@ -607,7 +607,7 @@ describe('interactionSession', () => {
     );
   });
 
-  // Decision 24 (decided by Mike, 2026-12-04: "Standardize to 22.5 deg
+  // Decided by Mike, 2026-12-04 ("Standardize to 22.5 deg
   // absolute"): one rule for an item and a multi-selection. Started at 20
   // degrees and turned by 45 with Shift, both land on 67.5. The rule it
   // replaced snapped a selection's turn to 15 degree steps from where the

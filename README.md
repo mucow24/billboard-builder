@@ -67,10 +67,8 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run e2e:status` | Show the e2e queue: the run holding it, the runs waiting, and whether it is paused |
 | `npm run e2e:pause` | Stop new e2e runs from starting (the one in progress finishes) |
 | `npm run e2e:resume` | Let e2e runs start again |
-| `npm run css-dump` | Write the computed styles of every element in a fixed list of UI states to a file (`--out <file>`), or compare two such files (`--compare <before> <after>`); see `CLAUDE.md` |
 | `npm run proof:capture -- <label>` | Export the proof kit's reference documents, and capture them on the screen, into `tmp/proof/<label>/` (see `docs/proof-kit.md`) |
 | `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
-| `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run notices` | Write the npm packages part of `public/THIRD-PARTY-NOTICES.txt` from the production dependencies in `package-lock.json`, each with its licence from `node_modules`; a test fails until it is run after a dependency changes |
 | `npm run preflight` | Optional, not needed to merge: run the whole suite locally (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e), reporting in the terminal (see `docs/testing.md`) |
 | `npm run check-matrix` | Fail when an id of `docs/canvas-interaction-matrix.md` is in no test title and not marked as a gap, or a test title names an id it lacks; the gate runs it second, after the clean-tree check, and so does CI's `quality` job (`node scripts/check-matrix.mjs` alone only reports) |
@@ -174,7 +172,7 @@ src/
   test/                 # Test utilities and setup
 e2e/                    # Playwright E2E tests
 scripts/                # Helper scripts (preflight gate, E2E runner)
-docs/                   # Design decisions (document model, rendering, SVG export, library), interaction test coverage matrix, the proof kit, spike reports; dated reviews in reviews/
+docs/                   # Design decisions (document model, rendering, SVG export, library), interaction test coverage matrix, the proof kit; the bug list and the latest report card in reviews/
 ```
 
 ## Keyboard Shortcuts

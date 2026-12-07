@@ -1,5 +1,5 @@
 {
-  // The dead-code check (step 2.5 of docs/reviews/plan-to-a-2026-12-03.md).
+  // The dead-code check.
   // The gate runs `knip` (tests and e2e count as users) and
   // `knip --production` (they do not). The one exemption in source is a JSDoc
   // @internal tag on a seam a test truly needs; the entries and ignores below
@@ -30,11 +30,10 @@
   "ignoreBinaries": ["vite!"],
   // playwright.config.ts throws unless the e2e queue started it (it refuses a
   // bare `npx playwright test`), so knip cannot load it. Name its specs here,
-  // the style dump that playwright.css-dump.config.ts runs, and the proof
-  // kit's runs (playwright.proof.config.ts and playwright.perf.config.ts), and the
-  // text shaper's check in every browser (playwright.shaper.config.ts).
+  // the proof kit's runs (playwright.proof.config.ts), and the text shaper's
+  // check in every browser (playwright.shaper.config.ts).
   "playwright": {
     "config": [],
-    "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts", "e2e/**/*.proof.ts", "e2e/**/*.perf.ts", "e2e/**/*.shaper.ts"]
+    "entry": ["e2e/**/*.spec.ts", "e2e/**/*.proof.ts", "e2e/**/*.shaper.ts"]
   }
 }
