@@ -63,7 +63,7 @@ export interface GeneratorFieldSpec {
    * The range a range field's value is moved into when a document is
    * normalized: when a file opens, and after every edit. Left out, that side
    * is open. These are the bounds files were checked against before a value
-   * out of range stopped refusing the file (decision 16 of the plan to A), so
+   * out of range stopped refusing the file, so
    * they are looser than `textMin` where files could hold less: a Shapes or
    * Zigzags count of 0 draws nothing, and opens as 0. A count's `fileMax` is
    * its `textMax`: a layer saved with a huge count froze the tab while

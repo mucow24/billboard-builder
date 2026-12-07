@@ -131,9 +131,8 @@ function selectionAfter(selectedNodeIds: readonly string[], effects: StepResult[
  * Folds step over a script and returns each entry's result. After an event
  * whose effects change the selection, the selection (and the polygon vertex
  * selected) is applied to the context, as the store and the rerender would, and context-changed is
- * dispatched; the state it returns is the one recorded for the event (the
- * types document's section 6). A `{ ctx }` entry is a rerender: its slot
- * records the context-changed it dispatches.
+ * dispatched; the state it returns is the one recorded for the event. A
+ * `{ ctx }` entry is a rerender: its slot records the context-changed it dispatches.
  */
 export function play(ctx: GestureContext, script: Script, from: GestureState): StepResult[] {
   let state = from;

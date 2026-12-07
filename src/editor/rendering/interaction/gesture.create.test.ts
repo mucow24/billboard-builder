@@ -6,9 +6,8 @@ import { IDLE_STATE } from './gesture';
 import type { PressTarget } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
 
-// The gesture machine's rows for the create tools (E9, ported from the hook
-// test: each title is the old test's, H1 to H3 and H24 of the E9 ledger in
-// docs/reviews/progress/pr-13b.md).
+// The gesture machine's rows for the create tools (ported from the hook
+// test: each title is the old test's).
 
 const blankCanvas: PressTarget = { kind: 'canvas', surface: true };
 const empty = ctxOf(docOf([]), [], 1, 'rectangle');

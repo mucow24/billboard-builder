@@ -659,7 +659,7 @@ describe('document schema', () => {
   });
 });
 
-// Decision 16 of the plan to A: a file with a number out of range used to be
+// A file with a number out of range used to be
 // refused. It now opens with the value moved into range, and one console line
 // lists what moved.
 describe('a file with a value out of range', () => {

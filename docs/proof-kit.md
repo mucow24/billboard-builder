@@ -37,8 +37,8 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   screen: Pixi's extract takes the canvas's antialiasing), in the views of
   `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`), the text matrix at zoom fit,
   25%, 50% and 100% and the render reference at 200% (below 1:1 its screen changes
-  from frame to frame on the NVIDIA card the kit forces; see
-  `docs/reviews/b6-shimmer-measurement.md`), with a selection in
+  from frame to frame on the NVIDIA card the kit forces; B6 in
+  `docs/reviews/bug-followups.md`), with a selection in
   some. The screen holds what Export never draws: the filters' on-screen
   branches (clipped to the viewport, blur and shadow downsampled for the
   zoom) and the editing overlays. All of it goes into the git-ignored
@@ -83,11 +83,9 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   the change, the baseline's among them; the other three compare only with
   runs made since. A
   time is the best of its repeats. It fails when a measure spreads more than
-  15% across the runs, or 25% for a time under 12 ms (the rule the baseline
-  states). `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)
+  15% across the runs, or 25% for a time under 12 ms. `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)
   the repeats of each timed action. It writes a summary.json, with each
-  time's best and median, into the git-ignored tmp/proof/perf folder; the baseline is
-  `docs/spikes/0.12-text-perf-baseline.md`. The page side is
+  time's best and median, into the git-ignored tmp/proof/perf folder. The page side is
   `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
   with `?bb-test=1` in a build that holds the test harness. About fifteen minutes.
   It runs only on Windows with an Intel GPU: it reads the GPU process's

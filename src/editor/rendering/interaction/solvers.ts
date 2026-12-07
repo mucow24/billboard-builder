@@ -528,7 +528,7 @@ export const ROTATION_SNAP_STEP = 22.5;
 
 /**
  * A Shift-rotation's angle: the nearest step from upright. One rule for a
- * single item and a multi-selection's frame (decision 24, decided by Mike,
+ * single item and a multi-selection's frame (decided by Mike,
  * 2026-12-04: "Standardize to 22.5 deg absolute").
  */
 export const snapRotation = (degrees: number): number => Math.round(degrees / ROTATION_SNAP_STEP) * ROTATION_SNAP_STEP;

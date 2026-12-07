@@ -277,7 +277,7 @@ describe('documentLibrary', () => {
       );
     });
 
-    // Decision 22: the browser is asked to keep the site's storage once, after
+    // The browser is asked to keep the site's storage once, after
     // the first save that worked, and nothing of ours is shown. Chromium
     // decides silently; Firefox asks the user, who has just chosen to keep
     // something.

@@ -51,7 +51,7 @@ describe('clipboard helpers', () => {
     expect(readSelectionFromClipboardData(clipboardData)).toEqual([firstItem, secondItem]);
   });
 
-  // Group 5 of UT/T4 (plan to A): every field of every item kind, and of a
+  // Every field of every item kind, and of a
   // group, survives a copy and a paste. A generator layer's size is the
   // canvas's: the clipboard is read with no canvas, and the paste fits the
   // layer to the canvas it lands on, so the nodes are compared as pasted.

@@ -10,10 +10,8 @@ import type { GestureContext, PressTarget } from './gestureTypes';
 import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
-// The gesture machine's rows for one item's drags and handles (E9, ported
-// from the hook test: each title is the old test's, H5, H6, H8 to H11, H20 to
-// H22, H33, H39, H74 and H75 of the E9 ledger in
-// docs/reviews/progress/pr-13b.md). The old tests began a body drag with
+// The gesture machine's rows for one item's drags and handles (ported
+// from the hook test: each title is the old test's). The old tests began a body drag with
 // `beginDrag`, which made no selection decision; a press on the selected item
 // starts the same plain drag (pickup: false).
 

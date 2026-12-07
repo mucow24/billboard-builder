@@ -26,7 +26,7 @@ import { dropIfDragged } from './itemDoubleClick';
 import { leftSlop, stayedClick, vertexMoved } from './slop';
 
 /*
- * The gesture machine (docs/reviews/e6-gesture-machine-types.md): `step` is
+ * The gesture machine: `step` is
  * pure. It reads no clock, random source or store; what it needs of the
  * editor comes in `ctx`, and what it changes there goes out as effects. The
  * rules of each part are in files of their own beside it: the press decisions

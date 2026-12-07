@@ -8,7 +8,7 @@ import type { StageHandle } from './stageTypes';
 import { NO_GUIDES } from './gesture';
 import { useCanvasInteraction } from './useCanvasInteraction';
 
-// When the hook draws the gesture machine's state (E8a): a gesture's start
+// When the hook draws the gesture machine's state: a gesture's start
 // and every change of gesture kind at once, a move within one session on the
 // next animation frame. Frames are held back here, as a browser holds them
 // until its next paint.

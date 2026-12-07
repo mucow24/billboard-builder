@@ -30,8 +30,7 @@ import { DOUBLE_CLICK_MAX_POINTER_DELTA, DOUBLE_CLICK_MS, pairPress, type ItemPr
 import { getItemAABB } from './selectionGeometry';
 
 /*
- * The press decisions of the gesture machine (docs/reviews/e6-gesture-machine-types.md,
- * E8c): what a press on the canvas, an item, a handle or crop mode's frame
+ * The press decisions of the gesture machine: what a press on the canvas, an item, a handle or crop mode's frame
  * starts, and what an item's double-click does. Each is today's press handler
  * of useCanvasInteraction.ts transliterated, its checks in the order
  * they were made (lock, generator, covered selection, shift, crop). Every hit
@@ -57,7 +56,7 @@ const isItemLocked = (item: CanvasItem, ctx: GestureContext) => item.locked || h
 /**
  * Whether a press on `itemId` of `groupId` completes the drill `last` began:
  * the same group and item, the left button both times, within the canvas's
- * one double-click limit of the first (decision 17: under 400 ms, at most 6 px).
+ * one double-click limit of the first (under 400 ms, at most 6 px).
  */
 function completesDrill(last: DrillClick | null, groupId: string, itemId: string, event: PressEvent): boolean {
   return Boolean(
