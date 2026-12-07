@@ -15,8 +15,8 @@ type FontUnitOutline = readonly { type: string; values: number[] }[];
 
 /**
  * Parse font bytes, a TrueType or OpenType file (not WOFF: see `woff`), into an
- * {@link OutlineFont}, with HarfBuzz: the one font parser at run time (plan step
- * A11, which opentype.js left). The font is used purely as a SHAPE source:
+ * {@link OutlineFont}, with HarfBuzz: the one font parser at run time
+ * (opentype.js left it). The font is used purely as a SHAPE source:
  * `glyphPath` returns a glyph contour placed at the caller's pen position;
  * advances and kerning come from canvas measurement upstream. `substitutions`
  * tells which glyphs the canvas draws in place of the characters' own, from the

@@ -86,7 +86,7 @@ describe('golden document corpus', () => {
   });
 });
 
-// A normal file opens without a word: the console line of decision 16 names a
+// A normal file opens without a word: the normalizer's console line names a
 // repair, so a file that needs none must not log one. console.warn does not
 // fail a test by itself (src/test/setup.ts traps only console.error), so this
 // asks. The files listed hold values out of range on purpose and must say so;

@@ -233,7 +233,7 @@ cells.at(-1).fractional = { x: 0.37, y: 0.61, width: 0.29, height: 0.53 };
 cell("clamp-headline-220", "clamp", 220, { text: "CLAMP" }, { width: 2696, height: ceil8(220 * 1.1 + 40) });
 cells.at(-1).room = 8;
 
-// Tagged lines centred and right-aligned (step A5's probes): such a line is
+// Tagged lines centred and right-aligned: such a line is
 // aligned by the larger of its advance and its ink, and how far the ink
 // reaches past the advance depends on the font, so each family has a class
 // of its own and the diff reports a limit for each. Barlow moves by up to
@@ -287,7 +287,7 @@ cell("faked-bold-outline-joiner-48", "faked-bold-joiner", 48, {
 });
 
 // A tagged gradient that fades to transparent: its stops' alpha shows on the
-// canvas, in PNG and in SVG alike (decision 14).
+// canvas, in PNG and in SVG alike.
 cell("tag-gradient-see-through-48", "gradient", 48, {
   text: `A <gradient start=${BLUE}ff end=${AMBER}00 angle=90>fading</gradient> tag`,
 });

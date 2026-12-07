@@ -26,7 +26,7 @@ async function tabOrder(page: Page, presses: number) {
 }
 
 // Each control of a row is one Tab stop of its own, none inside another
-// (step D6): the jsdom tests check the structure, this the browser's order.
+// The jsdom tests check the structure, this the browser's order.
 test.describe('keyboard reach', () => {
   test('Tab reaches each control of a Layers row in turn, the select button over the label among them', async ({
     page,

@@ -1,5 +1,7 @@
 # Bug follow-ups
 
+A ledger: its paths to other files under `docs/reviews/` and `docs/spikes/` are as of commit 388f439, the last that holds them (see `README.md` in this folder).
+
 Started 2026-12-04 at Mike's request. Plan decisions were those of the plan to A (see `README.md` in this folder); other decisions are in the planning session's log, kept outside the repo. Every bug found during the plan-to-A programme that was not fixed where it was found, with where its fix happens. The rule: a bug is fixed or its fix is arranged; none waits for a yes.
 
 State words: **queued** (has a pull request to go into, not started), **building**, **in review**, **fixed** (merged, with the commit).

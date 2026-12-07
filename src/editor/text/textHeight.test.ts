@@ -202,7 +202,7 @@ describe('text measurement', () => {
     expect(heightOf(`alpha${String.fromCharCode(10)}beta`)).toBe(20);
   });
 
-  // Decision 9: the canvas places middle- and bottom-aligned lines by the
+  // The canvas places middle- and bottom-aligned lines by the
   // exact height of the block, as the SVG export does, not by the box's whole-px height.
   it('puts the top of the lines where the exact height of the block puts them', () => {
     // Three lines 11.5 px apart: 34.5 px of text in a box 100 px tall.

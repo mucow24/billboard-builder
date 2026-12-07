@@ -147,7 +147,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(added('mouseup')).toBe(0);
   });
 
-  // The counter is a capture-phase window listener (D2, "Stays"): it numbers
+  // The counter is a capture-phase window listener (listed as one that stays): it numbers
   // a press before the target the scene listens on reports it. Reported first
   // and numbered after, the first press would read the number before its own,
   // and a report with no pointerdown of its own would pair with it.

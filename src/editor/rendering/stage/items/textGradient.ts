@@ -85,7 +85,7 @@ function gradientLineOf(item: GradientFillItem, width: number, height: number, o
 }
 
 // ---------------------------------------------------------------------------
-// See-through gradients on text (decision 14)
+// See-through gradients on text
 // ---------------------------------------------------------------------------
 
 /**

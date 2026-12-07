@@ -33,7 +33,7 @@ import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
 
-// The gesture machine's rows for crop mode and its drags (E8b).
+// The gesture machine's rows for crop mode and its drags.
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
 

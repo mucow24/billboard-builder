@@ -465,7 +465,7 @@ describe('installEditorShortcuts', () => {
     });
   });
 
-  // F4: the editing branches, each on the real store, asserting the document.
+  // The editing branches, each on the real store, asserting the document.
   describe('editing branches on the real store', () => {
     const rect = (id: string, x = 0) => createRectangleItem({ id, x, y: 0 });
     const ids = () => useEditorStore.getState().editor.document.nodes.map((node) => node.id);

@@ -13,7 +13,8 @@ import { EDITING_SHORTCUTS, FONT_MENU_SHORTCUTS, README_TOOL_NAMES, type Shortcu
 // Keeps the living documents true about the names they mention: repository
 // paths, identifiers, npm scripts, script flags and packages. Prose (what a
 // feature does, what CI runs) is not checked here; the reviewer reads that.
-// docs/reviews/ holds dated records and is never scanned.
+// docs/reviews/ is never scanned: it is a dated ledger whose paths are as of
+// 388f439, the last commit that holds the records it names.
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 

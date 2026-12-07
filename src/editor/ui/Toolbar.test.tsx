@@ -580,7 +580,7 @@ describe('Toolbar', () => {
     expect(screen.queryByRole('button', { name: 'Load' })).not.toBeInTheDocument();
   });
 
-  // Fault 1 of step D4: the hover close of a flyout and of the inline colour
+  // A fault found when the popovers were rebuilt: the hover close of a flyout and of the inline colour
   // panel ran while focus was in them, so a size or a hex half typed was lost
   // when the pointer drifted off.
   it.each([

@@ -262,8 +262,8 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
   });
 });
 
-// B32 (docs/reviews/bug-followups.md), recorded on the code before PR 13b's
-// step 4.5: a double-click whose first press was an Alt-cycle, a Shift press
+// B32 (docs/reviews/bug-followups.md), recorded on the code before the gesture
+// machine took the presses: a double-click whose first press was an Alt-cycle, a Shift press
 // on an unselected item, or a press on a selection that cannot move. B32
 // supposed that the stage's copy of such a first press clears the record of
 // the item press that a double-click on an item outside a one-item selection
@@ -389,7 +389,7 @@ async function setEventClock(page: Page, ms: number) {
   }, ms);
 }
 
-// Decision 17 (12-05): one double-click limit for the whole canvas, under
+// Decided 12-05: one double-click limit for the whole canvas, under
 // 400 ms, as an item's double-click has. Drilling into a group from the
 // canvas surface allowed 500 ms.
 test.describe('CT-16 one double-click limit, 400 ms, for every double-click on the canvas', () => {
