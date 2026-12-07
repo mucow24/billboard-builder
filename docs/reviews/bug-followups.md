@@ -135,7 +135,7 @@ Cut from PR 13b to keep it moving (the sprint to the end of the main refactor), 
 | Change | What it needs | State |
 | --- | --- | --- |
 | Escape cancels any drag: everything goes back as it was before the press, with no undo step | The selection before the press and the pan's start, kept in the gesture state | built: merged as PR 285 (c6b56b65), 12-05; approved by Mike 12-04. Matrix rows ST-34, CS-30, NI-13, GT-23, IC-27, VP-23 and VP-24 (`e2e/editor.gesture-escape.spec.ts`) |
-| Modifiers take effect at once: Shift, Alt, Ctrl or Cmd pressed or released mid-drag changes the drag there and then | A `keyup` source and the last move's point, kept to step again. Today a session commits its release with the keys stored at its last move, so Shift released just before the button still locks the axis | built: merged as PR 285 (c6b56b65), 12-05; approved by Mike 12-04. Matrix row ST-37 (`e2e/editor.gesture-keys.spec.ts`) |
+| Modifiers take effect at once: Shift, Alt, Ctrl or Cmd pressed or released mid-drag changes the drag there and then | A `keyup` source and the last move's point, kept to step again. Before PR 285, a session committed its release with the keys stored at its last move, so Shift released just before the button still locked the axis | built: merged as PR 285 (c6b56b65), 12-05; approved by Mike 12-04. Matrix row ST-37 (`e2e/editor.gesture-keys.spec.ts`) |
 
 ## Not bugs, but misses of the programme, for Mike's direction
 

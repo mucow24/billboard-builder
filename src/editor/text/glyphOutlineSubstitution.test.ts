@@ -4,8 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { shapedBundledFont } from '../../test/shapedBundledFont';
-import { parseOutlineFont } from './glyphOutline';
-import { loadShaper } from './shaper';
 
 const ALBERTUS = 'Albertus MT Std Regular.otf';
 /** U+FB01, the fi ligature as a character of its own: Albertus maps it to its f_i glyph. */
