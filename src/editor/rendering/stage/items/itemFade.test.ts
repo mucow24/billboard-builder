@@ -58,6 +58,10 @@ describe('fadesAsOne', () => {
     expect(fadesAsOne(half(item))).toBe(true);
   });
 
+  it('is false at Opacity 0, where plain alpha lets Pixi skip the item', () => {
+    expect(fadesAsOne({ ...createRectangleItem({ ...STROKE, shadow: SHADOW }), opacity: 0 })).toBe(false);
+  });
+
   it('is false for a shadow or a stroke that shows nothing', () => {
     expect(fadesAsOne(half(createRectangleItem({ stroke: 'transparent', strokeWidth: 8 })))).toBe(false);
     expect(fadesAsOne(half(createRectangleItem({ shadow: { ...SHADOW, opacity: 0 } })))).toBe(false);
