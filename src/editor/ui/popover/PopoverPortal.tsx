@@ -11,7 +11,7 @@ interface PopoverPortalProps {
    * resized, and when something outside it scrolls.
    */
   place: (panel: HTMLElement) => void;
-  /** Placed again when this changes: the row a weight submenu belongs to. */
+  /** Placed again when this changes: the row a weight submenu belongs to, and a count that goes up when that row moved. */
   placeKey?: string;
   /** Elements whose scrolling does not move what the panel hangs from: the font menu, for its submenu. */
   scrollsWithin?: readonly RefObject<HTMLElement | null>[];

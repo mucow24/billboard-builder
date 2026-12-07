@@ -48,14 +48,18 @@ exactly.
    number,title,url,state,isDraft,headRefName,headRefOid,author,body`. Stop and
    say so if there is none, or it is closed or a draft.
 2. Check that the local branch is pushed and its HEAD equals `headRefOid`.
-3. Check both required checks on the head commit: `quality` (GitHub CI)
-   and `preflight` (the commit status `npm run preflight` posts after a
-   full local run). Read them with `gh pr view <number> --json
-   headRefOid,statusCheckRollup`: both must be there for `headRefOid`,
-   `quality` with conclusion `SUCCESS` and `preflight` with state
-   `SUCCESS`. (`gh api repos/{owner}/{repo}/commits/<headRefOid>/status`
-   shows `preflight` alone.) If either failed, is still running or pending,
-   or is missing, say so and stop. A review starts from both green.
+3. Check the three required checks on the head commit: `quality` (GitHub
+   CI), `e2e` (the last job of GitHub's `E2E` workflow, the browser tests
+   on GitHub's runners) and `preflight` (the commit status `npm run
+   preflight` posts after a full local run). Read them with `gh pr view
+   <number> --json headRefOid,statusCheckRollup`: all three must be there
+   for `headRefOid`, `quality` and `e2e` with conclusion `SUCCESS` and
+   `preflight` with state `SUCCESS`.
+   (`gh api repos/{owner}/{repo}/commits/<headRefOid>/status` shows
+   `preflight` alone.) If one failed, is still running or pending, or is
+   missing, say so and stop. A review starts from all three green. A
+   branch with no `e2e` check is from before the workflow was on main and
+   needs main merged in.
 4. The PR description must open with a `## Problem` section: one or two
    sentences stating the problem, with no mention of the solution. The
    reviewer reads it before anything else to judge whether the change is
@@ -179,10 +183,10 @@ Then merge with the approved SHA pinned:
 gh pr merge <number> --squash --auto --match-head-commit <approved sha>
 ```
 
-Main requires the `quality` and `preflight` checks and a branch that is
-up to date, so GitHub does the waiting: with both checks already green
-this merges at once; with CI still running it merges when `quality`
-passes. Do not wait for or poll CI yourself. The app does not
+Main requires the `quality`, `e2e` and `preflight` checks and a branch
+that is up to date, so GitHub does the waiting: with all three already
+green this merges at once; with CI still running it merges when `quality`
+and `e2e` have passed. Do not wait for or poll CI yourself. The app does not
 wake a session when CI goes green, only when it fails.
 
 Check `gh pr view <number> --json state`:
