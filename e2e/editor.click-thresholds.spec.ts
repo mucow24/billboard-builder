@@ -11,11 +11,13 @@ import {
   createRectangleFixture,
 } from './support/fixtures';
 import { openFreshEditor } from './support/startup';
+import { doubleClickCanvas, doubleClickItem } from './support/canvas';
 import { saveAndReadProject, uploadProject } from './support/files';
 import { openLayersTab } from './support/panels';
-import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
+import { canvasPointsToPage, canvasPointToPage, isMounted, readState } from './support/harness';
 
-// Every gesture here is real mouse input on the Pixi canvas.
+// Every gesture here is real mouse input on the Pixi canvas, but for the last
+// describe, which holds the in-page dispatcher's double-click to account.
 
 type Point = { x: number; y: number };
 
@@ -77,16 +79,17 @@ async function liveGeometry(page: Page, id: string) {
 }
 
 /**
- * Stops the page's Date.now for the rest of the test. The editor pairs two
- * presses on one item into a double-click only when Date.now puts them less
- * than 400 ms apart, so with it stopped every press is inside that window,
- * however long a busy machine takes to move the mouse between them: whether
- * two presses pair is then decided only by where and in what order they come.
+ * Stops the time the page's events carry (`timeStamp`) for the rest of the
+ * test. The editor pairs two presses on one item into a double-click only
+ * when their events were made less than 400 ms apart, so with that time
+ * stopped every press is inside that window, however long a busy machine
+ * takes to move the mouse between them: whether two presses pair is then
+ * decided only by where and in what order they come.
  */
-async function stopPageClock(page: Page) {
+async function stopEventClock(page: Page) {
   await page.evaluate(() => {
-    const stoppedAt = Date.now();
-    Date.now = () => stoppedAt;
+    const stoppedAt = performance.now();
+    Object.defineProperty(Event.prototype, 'timeStamp', { configurable: true, get: () => stoppedAt });
   });
 }
 
@@ -146,16 +149,16 @@ test.describe('a click without movement moves nothing (#106)', () => {
 });
 
 test.describe('CT-02 only a second click in place makes a double-click (#7, #112)', () => {
-  // Every test here stops the page's clock first (see stopPageClock), so its
-  // presses all fall inside the double-click window, as they would for a user
-  // who acts at once.
+  // Every test here stops the clock of the page's events first (see
+  // stopEventClock), so its presses all fall inside the double-click window,
+  // as they would for a user who acts at once.
   const rect = createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 400, height: 200 });
 
   test('CT-02 a click, then at once a drag from elsewhere on the item, moves it', async ({ page }) => {
     await openWith(page, [rect]);
     const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realClick(page, a);
     await realDrag(page, b, bEnd);
 
@@ -168,7 +171,7 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await openWith(page, [rect]);
     const [p1, p2, p3] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 400, y: 200 }, { x: 500, y: 200 }]);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realDrag(page, p1, p2);
     await realDrag(page, p2, p3);
 
@@ -180,7 +183,7 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const [p1, p2] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 500, y: 200 }]);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await page.mouse.move(p1.x, p1.y);
     await page.mouse.down();
     await page.mouse.move(p2.x, p2.y, { steps: 5 });
@@ -196,7 +199,7 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realClick(page, a);
     await realDrag(page, b, bEnd);
     await page.waitForTimeout(200);
@@ -216,7 +219,7 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await openWith(page, [first, second]);
     const [onFirst, onSecond] = await canvasPointsToPage(page, [{ x: 250, y: 320 }, { x: 710, y: 320 }]);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realClick(page, onFirst);
     await realClick(page, onSecond);
     await realClick(page, onFirst);
@@ -235,7 +238,7 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const at = await canvasPointToPage(page, { x: 300, y: 200 });
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.up();
@@ -250,7 +253,7 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await openWith(page, [createRectangleFixture({ id: 'a', x: 100, y: 100, width: 300, height: 200 })]);
     const [onItem, blank] = await canvasPointsToPage(page, [{ x: 250, y: 200 }, { x: 700, y: 700 }]);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realClick(page, onItem);
     await realClick(page, blank);
     await realClick(page, onItem);
@@ -291,7 +294,7 @@ test.describe('B32 a double-click after a first press that starts nothing', () =
     await selectInLayers(page, ['a', 'img']);
     const at = await canvasPointToPage(page, onImage);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realClick(page, at);
     await realClick(page, at);
 
@@ -303,7 +306,7 @@ test.describe('B32 a double-click after a first press that starts nothing', () =
     await selectInLayers(page, ['a']);
     const at = await canvasPointToPage(page, onImage);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await page.keyboard.down('Shift');
     await realClick(page, at);
     await page.keyboard.up('Shift');
@@ -317,7 +320,7 @@ test.describe('B32 a double-click after a first press that starts nothing', () =
     await selectInLayers(page, ['a', 'img']);
     const at = await canvasPointToPage(page, onImage);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await realClick(page, at);
     await realClick(page, at);
 
@@ -329,7 +332,7 @@ test.describe('B32 a double-click after a first press that starts nothing', () =
     await selectInLayers(page, ['a']);
     const at = await canvasPointToPage(page, onImage);
 
-    await stopPageClock(page);
+    await stopEventClock(page);
     await page.keyboard.down('Alt');
     await realClick(page, at);
     await page.keyboard.up('Alt');
@@ -373,14 +376,15 @@ test.describe('a line takes clicks the same screen distance from its stroke at a
 });
 
 /**
- * Replaces the page's Date.now with a clock the test sets: two presses are
- * then as far apart as the test says, however long the machine takes to move
- * the mouse between them.
+ * Gives the page's events a time the test sets (their `timeStamp`): two
+ * presses are then as far apart as the test says, however long the machine
+ * takes to move the mouse between them.
  */
-async function setPageClock(page: Page, ms: number) {
+async function setEventClock(page: Page, ms: number) {
   await page.evaluate((now) => {
-    (window as unknown as { testClockMs: number }).testClockMs = now;
-    Date.now = () => (window as unknown as { testClockMs: number }).testClockMs;
+    const clock = window as unknown as { testClockMs: number };
+    clock.testClockMs = now;
+    Object.defineProperty(Event.prototype, 'timeStamp', { configurable: true, get: () => clock.testClockMs });
   }, ms);
 }
 
@@ -403,12 +407,12 @@ test.describe('CT-16 one double-click limit, 400 ms, for every double-click on t
 
   async function selectGroupThenClickTwice(page: Page, apartMs: number) {
     const [rectAt, surfaceAt] = await canvasPointsToPage(page, [onRect, offStroke]);
-    await setPageClock(page, 1_000_000);
+    await setEventClock(page,1_000_000);
     await realClick(page, rectAt);
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['group']);
-    await setPageClock(page, 2_000_000);
+    await setEventClock(page,2_000_000);
     await realClick(page, surfaceAt);
-    await setPageClock(page, 2_000_000 + apartMs);
+    await setEventClock(page,2_000_000 + apartMs);
     await realClick(page, surfaceAt);
   }
 
@@ -433,4 +437,71 @@ test.describe('CT-16 one double-click limit, 400 ms, for every double-click on t
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['line']);
     expect((await readState(page)).lastDrilldownSource).toBe('stage-surface');
   });
+});
+
+/**
+ * Keeps the page busy for `ms` once it has handled its next press: what the
+ * first press of a double-click costs a slow computer, which then gets to the
+ * second press late.
+ */
+async function busyAfterNextPress(page: Page, ms: number) {
+  await page.evaluate((busyMs) => {
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        const until = performance.now() + busyMs;
+        while (performance.now() < until) {
+          // Busy: nothing else runs on the page.
+        }
+      },
+      { once: true },
+    );
+  }, ms);
+}
+
+// B74 (docs/reviews/bug-followups.md): the editor timed a press by its own
+// clock when it got to the press, so a double-click whose second press it got
+// to 400 ms or more after the first was two clicks. A computer that draws the
+// canvas slowly (no GPU, as GitHub's runners) is busy that long with the
+// first press: the selection it makes, and the frame that draws it.
+test.describe('CT-17 a double-click is timed by when its presses were made', () => {
+  test('CT-17 a double-click on an image opens crop mode, though the page is busy for 600 ms after the first press', async ({
+    page,
+  }) => {
+    await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
+    const at = await canvasPointToPage(page, { x: 300, y: 200 });
+    await busyAfterNextPress(page, 600);
+
+    // Playwright sends the presses and releases of a double-click together.
+    // The browser stamps each as it arrives, a few ms apart, and the page
+    // gets to the second press when it is free again.
+    await page.mouse.dblclick(Math.round(at.x), Math.round(at.y));
+
+    await expect.poll(() => isMounted(page, 'crop-handle:top-left')).toBe(true);
+    expect((await readState(page)).cropSession?.fullImageItem.x).toBe(100);
+  });
+});
+
+// The in-page dispatcher's double-click, which most specs use
+// (doubleClickItem and doubleClickCanvas in e2e/support/canvas.ts), held to
+// account. It waits for the page between its two clicks, so that the second
+// one finds what the first did. That wait is the page's, not the user's: the
+// second click must carry the time a user makes it at, or a double-click is
+// two clicks wherever the page is slow (B74: IC-13 needed its retry on
+// GitHub's runners).
+test.describe('the in-page double-click keeps a user\'s timing on a busy page', () => {
+  for (const how of ['doubleClickItem', 'doubleClickCanvas'] as const) {
+    test(`${how} opens crop mode on an image, though the page is busy for 600 ms after its first press`, async ({ page }) => {
+      await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
+      await busyAfterNextPress(page, 600);
+
+      if (how === 'doubleClickItem') await doubleClickItem(page, 'img');
+      else await doubleClickCanvas(page, { x: 300, y: 200 });
+
+      await expect.poll(() => isMounted(page, 'crop-handle:top-left')).toBe(true);
+      // The page did take that long, and the helper says so on the test.
+      const waits = test.info().annotations.filter((note) => note.type === 'double-click-wait');
+      expect(waits.map((note) => note.description)).toEqual([expect.stringMatching(/the page took \d+ ms between the two presses$/)]);
+    });
+  }
 });

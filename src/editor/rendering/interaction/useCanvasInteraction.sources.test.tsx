@@ -811,6 +811,97 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     }
   });
 
+  // B74: a press is timed by its own event (when the input was made), not by
+  // the clock when the page gets to it. A page busy after a double-click's
+  // first press hears the second one late; one busy before two slow clicks
+  // hears both at once. (jsdom stamps an event with the clock at the moment
+  // it is constructed, so each event below is made at one time and
+  // dispatched at another.)
+  describe('B74 times a press by its event, not by when the page gets to it', () => {
+    const at = { x: 40, y: 40 };
+    const releaseAt = () => new PointerEvent('pointerup', { clientX: at.x, clientY: at.y, button: 0, buttons: 0 });
+
+    function hookOnImage() {
+      const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 });
+      image.id = 'image';
+      const stage = bigStage();
+      const params = createHookParams({ document: createDocument([image]), stageRef: stage.ref });
+      const { result } = renderHook(() => useHookOn(params));
+      return { result, stage, target: { kind: 'item', itemId: image.id, nodeId: image.id } as const };
+    }
+
+    it('pairs two presses made 150 ms apart, though the page gets to the second 600 ms after the first', () => {
+      vi.useFakeTimers({ now: 10_000 });
+      try {
+        const { result, target } = hookOnImage();
+        act(() => countedPress(result.current.press, target, at, leftDown()));
+        vi.setSystemTime(10_080);
+        const release = releaseAt();
+        vi.setSystemTime(10_150);
+        const second = leftDown();
+        // The page was busy since the first press.
+        vi.setSystemTime(10_600);
+        act(() => {
+          window.dispatchEvent(release);
+        });
+        act(() => countedPress(result.current.press, target, at, second));
+        expect(result.current.view.cropMode).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not pair two presses made 450 ms apart, though the page gets to both at once', () => {
+      vi.useFakeTimers({ now: 10_000 });
+      try {
+        const { result, target } = hookOnImage();
+        const first = leftDown();
+        vi.setSystemTime(10_080);
+        const release = releaseAt();
+        vi.setSystemTime(10_450);
+        const second = leftDown();
+        // The page was busy until now.
+        vi.setSystemTime(10_500);
+        act(() => countedPress(result.current.press, target, at, first));
+        act(() => {
+          window.dispatchEvent(release);
+        });
+        act(() => countedPress(result.current.press, target, at, second));
+        expect(result.current.view.cropMode).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    // The window's moves and releases are on the same clock as the press
+    // they may follow: one made while the kept press can still pair is heard,
+    // however late the page gets to it.
+    it('hears a move and a release made within 400 ms of a kept press, though handled after it', () => {
+      vi.useFakeTimers({ now: 10_000 });
+      try {
+        const { result, stage, target } = hookOnImage();
+        const getCanvasElement = vi.spyOn(stage.ref.current!, 'getCanvasElement');
+        act(() => countedPress(result.current.press, target, at, leftDown()));
+        act(() => pointerUp(at, NO_KEYS));
+        vi.setSystemTime(10_100);
+        const move = new PointerEvent('pointermove', { clientX: 41, clientY: 40, buttons: 0 });
+        const release = releaseAt();
+        vi.setSystemTime(10_500);
+        getCanvasElement.mockClear();
+        act(() => {
+          window.dispatchEvent(move);
+        });
+        expect(getCanvasElement).toHaveBeenCalledTimes(1);
+        act(() => {
+          window.dispatchEvent(release);
+        });
+        expect(getCanvasElement).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   // Review item 3a: a wheel sets the pan before the render that draws it. A
   // pan pressed in that frame starts from the pan the wheel set, as main's
   // viewport hook did, so its first move keeps the wheel's change.

@@ -59,13 +59,27 @@ export interface DragOpts extends ClickOpts {
   steps?: number;
 }
 
+export interface DoubleClickOpts extends ClickOpts {
+  /**
+   * How long (ms) the page gets after the first click before the second is
+   * dispatched, for a test that needs what the first click brings up (the
+   * selection handles) to be there. It does not move the time the second
+   * click carries (see `dispatchDoubleClick`).
+   */
+  waitMs?: number;
+}
+
 export interface BBTestApi extends Partial<BBTestHarness> {
   /** True once the Pixi `<Application>` has initialized and its canvas is in the DOM. */
   rendererReady?: () => boolean;
   /** Click the center of the item with the given id. */
   clickItem?: (id: string, opts?: ClickOpts) => Promise<void>;
-  /** Two clicks in rapid succession (within the editor's drilldown window). */
-  doubleClickItem?: (id: string, opts?: ClickOpts) => Promise<void>;
+  /**
+   * A double-click on the item's centre, timed as a user makes one (see
+   * `dispatchDoubleClick`). Resolves to how long the page took between its
+   * two presses (ms).
+   */
+  doubleClickItem?: (id: string, opts?: DoubleClickOpts) => Promise<number>;
   /** Drag the item from its current center to (canvasX, canvasY) in canvas coordinates. */
   dragItemTo?: (id: string, canvasX: number, canvasY: number, opts?: DragOpts) => Promise<void>;
   /**
@@ -81,6 +95,8 @@ export interface BBTestApi extends Partial<BBTestHarness> {
   ) => Promise<void>;
   /** Click an empty canvas point (e.g. to deselect, or start a marquee gesture). */
   clickEmptyCanvas?: (canvasX: number, canvasY: number, opts?: ClickOpts) => Promise<void>;
+  /** A double-click on a canvas point, whatever is there: timed, and resolving, as `doubleClickItem`. */
+  doubleClickCanvas?: (canvasX: number, canvasY: number, opts?: DoubleClickOpts) => Promise<number>;
   /** Drag between two canvas points without targeting an item (marquee, create-tool, etc.). */
   dragEmptyCanvas?: (
     fromCanvasX: number,
@@ -293,12 +309,20 @@ export function useCanvasTestApi({
       return BUTTON_TO_BUTTONS_BIT[button] ?? 1 << button;
     }
 
+    /**
+     * `madeAtMs`: the time the events carry (their `timeStamp`), for input a
+     * user made earlier than the page gets to dispatch it. Left out, an event
+     * carries the time it is built at, as every script-made event does.
+     */
     function dispatchPointerEvent(
       type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerover',
       clientX: number,
       clientY: number,
       opts: ClickOpts,
+      madeAtMs?: number,
     ) {
+      const madeAt = <E extends Event>(event: E): E =>
+        madeAtMs === undefined ? event : Object.defineProperty(event, 'timeStamp', { value: madeAtMs });
       const canvas = requireCanvas();
       // Real browser pointerdowns blur whatever input/button currently has
       // focus.  Our synthetic dispatch doesn't.  Be conservative: only blur
@@ -341,12 +365,14 @@ export function useCanvasTestApi({
         metaKey: opts.metaKey ?? false,
       };
       canvas.dispatchEvent(
-        new PointerEvent(type, {
-          ...eventInit,
-          pointerType: 'mouse',
-          pointerId: 1,
-          isPrimary: true,
-        }),
+        madeAt(
+          new PointerEvent(type, {
+            ...eventInit,
+            pointerType: 'mouse',
+            pointerId: 1,
+            isPrimary: true,
+          }),
+        ),
       );
       // Real browsers fire BOTH pointer and mouse events for mouse input.
       // The interaction hook hears only the pointer track (its one event
@@ -359,7 +385,7 @@ export function useCanvasTestApi({
         pointerover: 'mouseover',
       };
       const m = mouseType[type];
-      if (m) canvas.dispatchEvent(new MouseEvent(m, eventInit));
+      if (m) canvas.dispatchEvent(madeAt(new MouseEvent(m, eventInit)));
     }
 
     // Yield to the event loop between dispatched events so React can commit
@@ -395,17 +421,50 @@ export function useCanvasTestApi({
       });
     }
 
-    async function dispatchClick(clientX: number, clientY: number, opts: ClickOpts) {
+    async function dispatchClick(clientX: number, clientY: number, opts: ClickOpts, madeAtMs?: number) {
       const merged = applyHeldModifiers(opts);
       // pointermove primes Pixi's hover/hit state for the upcoming press.
       // No yield between down and up — keeping these synchronous preserves
       // the editor's double-click cadence (it pairs only presses on the same
       // item, less than 400ms apart).
       // Only a single trailing yield so tests see the post-up commit.
-      dispatchPointerEvent('pointermove', clientX, clientY, merged);
-      dispatchPointerEvent('pointerdown', clientX, clientY, merged);
-      dispatchPointerEvent('pointerup', clientX, clientY, merged);
+      dispatchPointerEvent('pointermove', clientX, clientY, merged, madeAtMs);
+      dispatchPointerEvent('pointerdown', clientX, clientY, merged, madeAtMs);
+      dispatchPointerEvent('pointerup', clientX, clientY, merged, madeAtMs);
       await yieldFrame();
+    }
+
+    /** A user's pause between the two presses of a double-click (ms): well inside the editor's 400 ms limit. */
+    const DOUBLE_CLICK_PAUSE_MS = 150;
+
+    /**
+     * Two clicks as a user makes a double-click, at the point `at` gives.
+     * The second is dispatched once the page has handled the first
+     * (dispatchClick yields), and `waitMs` later when the test asks. On a
+     * slow machine that takes longer than a double-click lasts: the first
+     * press makes a selection, and a frame draws it. A user does not wait for
+     * the page, so the second click carries the time a user makes it at:
+     * DOUBLE_CLICK_PAUSE_MS after the first, or now when that is sooner. The
+     * editor pairs presses by the time their events carry (B74 in
+     * docs/reviews/bug-followups.md). Carrying the time it was built at, the
+     * second click made the double-click two clicks wherever the page took
+     * 400 ms over the first.
+     *
+     * Resolves to how long the page did take between the two presses (ms).
+     */
+    async function dispatchDoubleClick(at: () => { clientX: number; clientY: number }, opts: DoubleClickOpts): Promise<number> {
+      const { waitMs = 0, ...clickOpts } = opts;
+      const firstMadeAt = performance.now();
+      const first = at();
+      await dispatchClick(first.clientX, first.clientY, clickOpts, firstMadeAt);
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      }
+      // Read again: what the first click did may have moved the point.
+      const second = at();
+      const betweenMs = performance.now() - firstMadeAt;
+      await dispatchClick(second.clientX, second.clientY, clickOpts, firstMadeAt + Math.min(betweenMs, DOUBLE_CLICK_PAUSE_MS));
+      return betweenMs;
     }
 
     async function dispatchDrag(
@@ -447,19 +506,13 @@ export function useCanvasTestApi({
       await dispatchClick(clientX, clientY, opts);
     }
 
-    async function doubleClickItem(id: string, opts: ClickOpts = {}) {
+    async function doubleClickItem(id: string, opts: DoubleClickOpts = {}) {
       // Re-resolve the item position before each click. If something between
       // the two clicks shifts the item's document position (e.g. a layout
       // commit, a viewport pan, or a stray gesture commit during React's
       // batched flush), the second click still lands on the item's actual
       // current center — not where it was before the first click.
-      const click = async () => {
-        const item = findItem(id);
-        const { clientX, clientY } = canvasPointToClient(itemCenterCanvas(item));
-        await dispatchClick(clientX, clientY, opts);
-      };
-      await click();
-      await click();
+      return dispatchDoubleClick(() => canvasPointToClient(itemCenterCanvas(findItem(id))), opts);
     }
 
     async function dragItemTo(id: string, canvasX: number, canvasY: number, opts: DragOpts = {}) {
@@ -486,6 +539,10 @@ export function useCanvasTestApi({
     async function clickEmptyCanvas(canvasX: number, canvasY: number, opts: ClickOpts = {}) {
       const { clientX, clientY } = canvasPointToClient({ x: canvasX, y: canvasY });
       await dispatchClick(clientX, clientY, opts);
+    }
+
+    async function doubleClickCanvas(canvasX: number, canvasY: number, opts: DoubleClickOpts = {}) {
+      return dispatchDoubleClick(() => canvasPointToClient({ x: canvasX, y: canvasY }), opts);
     }
 
     async function dragEmptyCanvas(
@@ -555,6 +612,7 @@ export function useCanvasTestApi({
       dragItemTo,
       dragHandle,
       clickEmptyCanvas,
+      doubleClickCanvas,
       dragEmptyCanvas,
       beginDrag,
       movePointerCanvas,
@@ -584,6 +642,7 @@ export function useCanvasTestApi({
       delete api.dragItemTo;
       delete api.dragHandle;
       delete api.clickEmptyCanvas;
+      delete api.doubleClickCanvas;
       delete api.dragEmptyCanvas;
       delete api.beginDrag;
       delete api.movePointerCanvas;
