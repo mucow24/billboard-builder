@@ -90,6 +90,14 @@ export default defineConfig(({ mode }) => ({
   // harfbuzzjs finds its WASM file next to itself (new URL(..., import.meta.url));
   // pre-bundled into node_modules/.vite it would look in the wrong folder.
   optimizeDeps: { exclude: ['harfbuzzjs'] },
+  // The dev server watches every file under the checkout but the few folders
+  // Vite leaves out itself (.git, node_modules, test-results, its cache, dist).
+  // Old worktrees under .claude/worktrees are whole checkouts: with 16 of them
+  // (about 47,700 files) the watcher took 35 to 47 s to set up on Windows after
+  // every start, and the first page load waited for it; ignored, about 3 s
+  // (measured 2026-12-07). coverage/ is the unit run's report. Neither holds
+  // anything the page is built from.
+  server: { watch: { ignored: ['**/.claude/**', '**/coverage/**'] } },
   test: {
     testTimeout: 15_000,
     environment: 'jsdom',

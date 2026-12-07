@@ -47,7 +47,7 @@ npm install
 npm run dev
 ```
 
-The dev server starts at `http://localhost:5173` with hot module replacement.
+The dev server starts at `http://localhost:5173` with hot module replacement. It does not watch `.claude/` (old worktrees there are whole checkouts, and watching them made every start freeze for most of a minute) or `coverage/`.
 
 ## Scripts
 
