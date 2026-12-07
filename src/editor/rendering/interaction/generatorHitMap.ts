@@ -58,6 +58,24 @@ export function generatorShowsAt(
 }
 
 /**
+ * Whether a generator's hit area holds `point`: off the canvas never, and
+ * without asking for the map, which may have to be read (the inspector lies
+ * over the stage, and Pixi hit-tests the pointer's moves there too); before
+ * the generator's first drawing, or with no map to be had, anywhere on it;
+ * else where it shows (`generatorShowsAt`).
+ */
+export function generatorHitAreaHolds(
+  map: { get(): GeneratorAlphaMap | null } | null,
+  canvas: { width: number; height: number },
+  point: Point,
+  opacity: number,
+): boolean {
+  if (point.x < 0 || point.y < 0 || point.x > canvas.width || point.y > canvas.height) return false;
+  const read = map?.get();
+  return read ? generatorShowsAt(read, canvas, point, opacity) : true;
+}
+
+/**
  * The generator a press or a hover goes to when it landed on nothing else:
  * the top-most of `items` (bottom first, as drawn) that is a generator
  * `takesPointer` allows and whose box holds `point`. Null when there is none.

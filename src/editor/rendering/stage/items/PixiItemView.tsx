@@ -25,7 +25,7 @@ import { requestFrame, useFrameFor } from '../drawOnChange';
 import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
-import { generatorShowsAt } from '../../interaction/generatorHitMap';
+import { generatorHitAreaHolds } from '../../interaction/generatorHitMap';
 import type { LazyGeneratorAlphaMap } from './generatorAlphaMap';
 import { textItemHitTest } from '../../interaction/textHitArea';
 import { canvasTextMeasure } from '../../../text/canvasTextMeasurer';
@@ -239,20 +239,19 @@ export const PixiItemView = memo(function PixiItemView({
     [renderBox.width, renderBox.height],
   );
 
-  // A generator takes the pointer only where it shows (generatorShowsAt), by
-  // the alpha map its content keeps of what it last drew, read on the first
-  // hit test after a change; before its first drawing, on its whole box. Where it shows too little, a press goes to what
-  // is under it, or, with nothing there, back to it (withBareGenerator).
+  // A generator takes the pointer only where it shows (generatorHitAreaHolds),
+  // by the alpha map its content keeps of what it last drew, read on the first
+  // hit test on the canvas after a change; before its first drawing, on its
+  // whole box. Where it shows too little, a press goes to what is under it,
+  // or, with nothing there, back to it (withBareGenerator).
   const generatorAlphaMapRef = useRef<LazyGeneratorAlphaMap | null>(null);
   // What the user sees: the item's opacity times its groups', a group that fades as one too.
   const visibleOpacity = item.visibleOpacity;
   const genHitArea = useMemo(() => {
     const canvas = { width: canvasWidth, height: canvasHeight };
     return {
-      contains: (x: number, y: number) => {
-        const map = generatorAlphaMapRef.current?.get();
-        return map ? generatorShowsAt(map, canvas, { x, y }, visibleOpacity) : true;
-      },
+      contains: (x: number, y: number) =>
+        generatorHitAreaHolds(generatorAlphaMapRef.current, canvas, { x, y }, visibleOpacity),
     };
   }, [canvasWidth, canvasHeight, visibleOpacity]);
 

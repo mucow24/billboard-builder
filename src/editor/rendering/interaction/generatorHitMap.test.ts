@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createDefaultProjectDocument, createGeneratorItem, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasNode } from '../../document/documentTypes';
@@ -6,6 +6,7 @@ import {
   GENERATOR_HIT_ALPHA_CUTOFF,
   generatorAlphaMapFromRgba,
   generatorAlphaMapSize,
+  generatorHitAreaHolds,
   generatorShowsAt,
   generatorUnderBarePoint,
 } from './generatorHitMap';
@@ -74,5 +75,29 @@ describe('generatorUnderBarePoint', () => {
     expect(generatorUnderBarePoint(items, { x: 400, y: 300 }, (item) => item.id !== 'upper')?.id).toBe('lower');
     expect(generatorUnderBarePoint(items, { x: 900, y: 300 }, () => true)).toBeNull();
     expect(generatorUnderBarePoint(renderables([rect]), { x: 10, y: 10 }, () => true)).toBeNull();
+  });
+});
+
+describe('generatorHitAreaHolds', () => {
+  // Full on the left half of the top row, nothing elsewhere.
+  const map = mapOf([255, 0, 0, 0, 0, 0, 0, 0]);
+
+  it('does not ask for the map off the canvas, where the inspector lies over the stage', () => {
+    const get = vi.fn(() => map);
+    expect(generatorHitAreaHolds({ get }, CANVAS, { x: CANVAS.width + 10, y: 50 }, 1)).toBe(false);
+    expect(generatorHitAreaHolds({ get }, CANVAS, { x: -1, y: 50 }, 1)).toBe(false);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('asks for the map on the canvas, and holds the point where the generator shows', () => {
+    const get = vi.fn(() => map);
+    expect(generatorHitAreaHolds({ get }, CANVAS, { x: 50, y: 50 }, 1)).toBe(true);
+    expect(generatorHitAreaHolds({ get }, CANVAS, { x: 150, y: 50 }, 1)).toBe(false);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds every point on the canvas before the first drawing, or with no map to be had', () => {
+    expect(generatorHitAreaHolds(null, CANVAS, { x: 150, y: 50 }, 1)).toBe(true);
+    expect(generatorHitAreaHolds({ get: () => null }, CANVAS, { x: 150, y: 50 }, 1)).toBe(true);
   });
 });
