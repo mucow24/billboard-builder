@@ -21,12 +21,10 @@
     "e2e:status": "node scripts/e2e-queue.mjs status",
     "e2e:pause": "node scripts/e2e-queue.mjs pause",
     "e2e:resume": "node scripts/e2e-queue.mjs resume",
-    "css-dump": "node scripts/css-dump.mjs",
     "preflight": "node scripts/preflight.mjs",
     "check-matrix": "node scripts/check-matrix.mjs --strict",
     "proof:capture": "node scripts/proof.mjs capture",
     "proof:compare": "node scripts/proof.mjs compare",
-    "proof:perf": "node scripts/proof.mjs perf",
     "prepare": "node scripts/install-hooks.mjs",
     "notices": "node scripts/third-party-notices.mjs"
   },

@@ -29,7 +29,6 @@ import type { TexelRect } from '../../../text/textShadowCanvas';
 import { strokedTextPlacement } from '../../../text/textStroke';
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { measureTextRasterPadding } from './textRasterPadding';
-import { registerTextCanvas } from './textCanvasCount';
 
 /** A fragment the shadow is cast from. */
 export interface ShadowCaster {
@@ -199,9 +198,6 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
   const canvas = document.createElement('canvas');
   canvas.width = rects.shadow.width;
   canvas.height = rects.shadow.height;
-  // Counted apart by the stats tracker's peak: Pixi's pool does not lend them.
-  registerTextCanvas(silhouette);
-  registerTextCanvas(canvas);
   const silhouetteContext = silhouette.getContext('2d');
   const context = canvas.getContext('2d');
   if (!silhouetteContext || !context) {

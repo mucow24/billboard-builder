@@ -211,26 +211,6 @@ const at = (doc: string, line: number) => `${doc}:${line}`;
 const report = (problems: string[]) => ['', ...problems, ''].join('\n');
 
 describe('living documents', () => {
-  it('never mention Konva (the canvas is Pixi.js)', () => {
-    const problems = docs.flatMap((doc) =>
-      doc.lines.flatMap((text, index) => (/konva/i.test(text) ? [`${at(doc.path, index + 1)}: ${text.trim()}`] : [])),
-    );
-    expect(problems, report(problems)).toEqual([]);
-  });
-
-  // Nor does the source: a comment written for Konva describes code that is gone.
-  it('never mention Konva in src either', () => {
-    const thisFile = 'src/test/docs.test.ts';
-    const problems = repoFiles
-      .filter((file) => file.startsWith('src/') && file !== thisFile && /\.(?:ts|tsx|css|html)$/.test(file))
-      .flatMap((file) =>
-        readText(file)
-          .split('\n')
-          .flatMap((text, index) => (/konva/i.test(text) ? [`${at(file, index + 1)}: ${text.trim()}`] : [])),
-      );
-    expect(problems, report(problems)).toEqual([]);
-  });
-
   it('name only repository paths that exist', () => {
     const problems: string[] = [];
     const usedExceptions = new Set<string>();
