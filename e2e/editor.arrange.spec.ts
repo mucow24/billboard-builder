@@ -29,7 +29,7 @@ const arrangeButton = (page: Page, name: string | RegExp) =>
   page.getByRole('group', { name: 'Arrange' }).getByRole('button', { name });
 
 test.describe('Arrange row', () => {
-  test('PI-33 aligns one item to the canvas, several to their bounds, in one undo step each', async ({ page }) => {
+  test('PI-36 aligns one item to the canvas, several to their bounds, in one undo step each', async ({ page }) => {
     await open(page);
 
     await clickItem(page, 'b');
@@ -47,7 +47,7 @@ test.describe('Arrange row', () => {
     await expect.poll(() => positions(page)).toMatchObject({ a: { y: 100 }, b: { x: 462 } });
   });
 
-  test('PI-34 distributes three or more with equal gaps, the outermost two staying', async ({ page }) => {
+  test('PI-37 distributes three or more with equal gaps, the outermost two staying', async ({ page }) => {
     await open(page);
     await clickItem(page, 'a');
     await clickItem(page, 'b', { shiftKey: true });
@@ -67,7 +67,7 @@ test.describe('Arrange row', () => {
     await expect.poll(() => positions(page)).toMatchObject({ c: { x: 340 } });
   });
 
-  test('PI-35 with To canvas on, several align to the canvas', async ({ page }) => {
+  test('PI-38 with To canvas on, several align to the canvas', async ({ page }) => {
     await open(page);
     await clickItem(page, 'a');
     await clickItem(page, 'b', { shiftKey: true });
