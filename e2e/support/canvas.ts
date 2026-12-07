@@ -89,6 +89,9 @@ export type HandleName =
  * → React; the in-page dispatch is still race-free.
  */
 
+/** The editor's double-click limit (`DOUBLE_CLICK_MS` in itemDoubleClick.ts): presses this far apart (ms) or more are two clicks. */
+const EDITOR_DOUBLE_CLICK_MS = 400;
+
 // Per-page, per-item memory of the last clickItem time, used to avoid
 // accidentally triggering the editor's 400ms double-click detection.  The
 // editor pairs two presses only when both are on the same item (a press on
@@ -97,8 +100,9 @@ export type HandleName =
 //
 // CDP-driven `page.mouse.click` was naturally throttled by ~tens of ms per
 // command, so the test never bumped into the 400ms threshold.  Our in-page
-// dispatch is sub-millisecond, exposing the race.
-const DOUBLE_CLICK_THRESHOLD_MS = 410;
+// dispatch is sub-millisecond, exposing the race.  The wait is the editor's
+// limit and a margin.
+const DOUBLE_CLICK_THRESHOLD_MS = EDITOR_DOUBLE_CLICK_MS + 10;
 
 const lastItemClickAt = new WeakMap<Page, Map<string, number>>();
 
@@ -136,9 +140,6 @@ export async function clickItem(page: Page, id: string, opts: ClickOpts = {}) {
   );
   recordItemClick(page, id);
 }
-
-/** The editor's double-click limit (`DOUBLE_CLICK_MS` in itemDoubleClick.ts): presses this far apart (ms) or more are two clicks. */
-const EDITOR_DOUBLE_CLICK_MS = 400;
 
 /**
  * Records on the test, as a `double-click-wait` annotation, a double-click
