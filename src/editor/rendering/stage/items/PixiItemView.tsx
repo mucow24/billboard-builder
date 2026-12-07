@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Rectangle } from 'pixi.js';
+import { AlphaFilter, Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent, Filter } from 'pixi.js';
 
 import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
@@ -15,11 +15,12 @@ import {
   blurSettings,
   shadowSettings,
 } from './itemFilterSettings';
+import { fadesAsOne } from './itemFade';
 import { PixiTextContent } from './PixiTextContent';
 import { CombinedTextLayers } from './CombinedTextLayers';
 import { hasOutlineOrShadow } from './pixiTextLayers';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
-import { useFrameFor } from '../drawOnChange';
+import { requestFrame, useFrameFor } from '../drawOnChange';
 import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
@@ -201,9 +202,29 @@ export const PixiItemView = memo(function PixiItemView({
     if (!itemFilters) return;
     for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, devicePixelRatio);
   }, [itemFilters, zoom, devicePixelRatio, shadowRotation]);
+
+  // Opacity below 1 fades an item of more than one layer as one picture
+  // (fadesAsOne): a filter after the others, its alpha written in place as
+  // the value moves.
+  const fadedAsOne = fadesAsOne(item);
+  const fade = useMemo(() => (fadedAsOne ? new AlphaFilter({ alpha: 1, antialias: 'inherit' }) : null), [fadedAsOne]);
+  const filters = useMemo(() => {
+    if (!fade) return itemFilters;
+    // Pixi runs a list at the lowest resolution of its filters: alone, the
+    // fade takes the surface's; after a blur or a shadow, theirs.
+    fade.resolution = itemFilters ? Number.POSITIVE_INFINITY : 'inherit';
+    return [...(itemFilters ?? []), fade];
+  }, [fade, itemFilters]);
+  const opacity = item.opacity;
+  useLayoutEffect(() => {
+    if (!fade || fade.alpha === opacity) return;
+    fade.alpha = opacity;
+    // Pixi does not record a filter's settings.
+    requestFrame();
+  }, [fade, opacity]);
   // Pixi records a container's first filter and its last one gone, not one
   // list given in place of another (a blur with another radius is a new list).
-  useFrameFor(itemFilters);
+  useFrameFor(filters);
 
   const shapeHitArea = useMemo(
     () => new Rectangle(0, 0, renderBox.width, renderBox.height),
@@ -256,8 +277,8 @@ export const PixiItemView = memo(function PixiItemView({
         label={item.id}
         x={0}
         y={0}
-        alpha={item.opacity}
-        filters={itemFilters}
+        alpha={fade ? 1 : item.opacity}
+        filters={filters}
         eventMode={eventMode}
         hitArea={genHitArea}
         onMouseDown={handleMouseDown}
@@ -305,8 +326,8 @@ export const PixiItemView = memo(function PixiItemView({
       x={renderBox.x}
       y={renderBox.y}
       rotation={(item.rotation * Math.PI) / 180}
-      alpha={imageBroken ? 1 : item.opacity}
-      filters={imageBroken ? undefined : itemFilters}
+      alpha={imageBroken || fade ? 1 : item.opacity}
+      filters={imageBroken ? undefined : filters}
       pivot={ZERO_PIVOT}
       eventMode={eventMode}
       hitArea={polygonHitArea ?? shapeHitArea}
