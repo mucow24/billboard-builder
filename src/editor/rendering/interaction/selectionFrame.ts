@@ -1,9 +1,6 @@
 import type { Point } from '../../geometry/transform2d';
-import {
-  getItemSelectionPoints,
-  getRigidTurn,
-  getSelectionFrameForRotation,
-} from './selectionGeometry';
+import { getRigidTurn, getSelectionFrameForRotation } from './selectionGeometry';
+import { getItemSelectionPoints } from '../../geometry/itemBounds';
 import type { CanvasItem } from '../../document/documentTypes';
 import type { InteractionCommit, SelectionFrame } from './interactionSession';
 

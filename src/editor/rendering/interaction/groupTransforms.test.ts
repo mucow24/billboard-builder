@@ -16,11 +16,8 @@ import {
   getGroupResizeFrame,
   getResizedBoundsFromHandle,
 } from './groupTransforms';
-import {
-  getItemSelectionPoints,
-  getSelectionFrameForRotation,
-  getSelectionRenderBounds,
-} from './selectionGeometry';
+import { getSelectionFrameForRotation, getSelectionRenderBounds } from './selectionGeometry';
+import { getItemSelectionPoints } from '../../geometry/itemBounds';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import type { Point, RenderBox } from '../../geometry/renderBox';
 import { localToStage, rotatePoint } from '../../geometry/transform2d';
