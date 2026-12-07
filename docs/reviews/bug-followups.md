@@ -111,6 +111,20 @@ Two notes from earlier ledgers that never got a row, closed in the test-reliabil
 - **The C5 pilot's Escape failure in `e2e/editor.small-item.spec.ts`** (`docs/reviews/progress/pr-10.md`, row C5): once in 670 runs, Escape left crop mode open; cause never shown. Believed gone: the one race found, (iii), needed Escape to arrive after crop mode showed but before crop's key listener was attached by a later effect. Since PR 279 (64b4d5cc) Escape reaches crop mode through the gesture machine from one keydown listener that `useCanvasInteraction.ts` adds once for the hook's life, so there is no such window. Not watched beyond the gate's "passed only on retry" list, like any test; it reopens with a row if the spec shows there.
 - **CT-11 flaky once** (`docs/reviews/progress/pr-13b.md`, row 4.5 (3b) e2e): its first attempt pressed the item's body, not the stale handle; passed on retry. Not seen since in PR 13b's later runs of `e2e/editor.scene-handler-lag.spec.ts` (3 of 3 with `--repeat-each=3`; then the set of 154 three times and of 192 once, none on retry); PR 279's gate passed with it. Still watched: it stays within the one-retry baseline, and it gets a row and a real fix if it shows in a gate's "passed only on retry" list again.
 
+## Found by the survey of 2026-12-07
+
+The survey's plain bugs (its "Fix now" list, S1 to S20), fixed in four small pull requests. The S number is the survey's.
+
+| # | Bug | What you see today | Fix | State |
+| --- | --- | --- | --- | --- |
+| B85 | S1: a new Perspective Grid draws one line | Its Near Point started at 0, the horizon, so every row fell on one line. | A new layer starts at -1, the bottom of the canvas; a saved layer without a Near Point still opens at 0, so no document changes (PI-30). | in review: generators and export pull request |
+| B86 | S12: a Seed Override of 0 or below in a file is kept | The inspector shows it as none, but the draw uses seed 0. Only a hand-edited or foreign file holds one: the inspector writes none for 0. | Waits for Mike's word: it changes how such a file draws. | open: waiting for Mike |
+| B87 | S10: a generator the browser cannot draw is exported as an empty image | At the export's 2x, a canvas over about 8,200 px square passes Chromium's canvas limit: the SVG held an empty `data:,` image and nothing said so. | The raster is drawn at the largest scale within the limit; a picture the browser still cannot draw refuses the export and names the layer (FL-26). | in review: generators and export pull request |
+| B88 | S16: PNG export and Copy to clipboard hold the page while the picture is encoded | `toDataURL` took 776 ms for a 4096 px photo-like picture and built a 63 MB string; the clipboard then spent about 1 s more turning it into bytes. | The stage hands over the drawn canvas, and the export encodes it with `toBlob`, away from the page's thread; the clipboard takes the blob (FL-27). B45 and B46 are kept as they were. | in review: generators and export pull request |
+| B89 | S17: README and the matrix call the matrix check the gate's first step | It is the second; the clean-tree check is first. | Both say second, after the clean-tree check. | in review: generators and export pull request |
+
+Not fixed from the survey: S9 (`downloadBlob` revokes its URL right after the click) did not reproduce in Chromium, the only browser here; S11 (the bands' straight edge shadow) changes nearly every Diagonal Bands layer and is Mike's to decide.
+
 ## The revert of the text switch (two pull requests)
 
 R1 restores Pixi's text exactly as before the switch and keeps the see-through text gradients. It fixes B12, B13 and B18 (B18 fully once B24 lands), and B31. State: merged as PR 272 (a6459c80), 12-04. Proven pixel for pixel against the old text path except the see-through gradient cells; the zoom freeze measured at about 0.44 s against 0.97 s on main. The see-through gradients stay (Mike 12-04), drawn through an alpha mask that matches main's accuracy against the SVG export at a frame cost of about 1 ms for one such text, 2 for ten and 4 for fifty on the integrated GPU (accepted).

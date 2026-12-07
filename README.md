@@ -73,7 +73,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run notices` | Write the npm packages part of `public/THIRD-PARTY-NOTICES.txt` from the production dependencies in `package-lock.json`, each with its licence from `node_modules`; a test fails until it is run after a dependency changes |
 | `npm run preflight` | Optional, not needed to merge: run the whole suite locally (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
-| `npm run check-matrix` | Fail when an id of `docs/canvas-interaction-matrix.md` is in no test title and not marked as a gap, or a test title names an id it lacks; the gate runs it first (`node scripts/check-matrix.mjs` alone only reports) |
+| `npm run check-matrix` | Fail when an id of `docs/canvas-interaction-matrix.md` is in no test title and not marked as a gap, or a test title names an id it lacks; the gate runs it second, after the clean-tree check, and so does CI's `quality` job (`node scripts/check-matrix.mjs` alone only reports) |
 
 ## Adding Fonts
 

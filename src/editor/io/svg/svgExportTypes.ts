@@ -2,7 +2,7 @@ import type { GeneratorCanvasItem } from '../../document/documentTypes';
 import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasure } from '../../text/types';
 
 export interface NodeRasterizer {
-  /** Rasterize a full-canvas generator to a PNG data URL. */
+  /** Rasterize a full-canvas generator to a PNG data URL; an empty string when it cannot be drawn. */
   rasterizeGenerator(item: GeneratorCanvasItem, canvasWidth: number, canvasHeight: number): string;
 }
 
@@ -33,17 +33,25 @@ export function createSvgIds(): SvgIds {
 }
 
 /**
- * A text layer that could not be vectorized. The serializer omits the layer and
+ * A layer the SVG cannot hold as it is drawn. The serializer omits it and
  * records this; the controller's blocking policy refuses the download when any
  * are present (decision: block + warn over degrading fidelity).
  */
-export interface SvgExportWarning {
-  kind: 'unvectorizable-text';
-  itemId: string;
-  itemName: string;
-  fontFamily: string;
-  reason: OutlineUnavailableReason;
-}
+export type SvgExportWarning =
+  | {
+      /** A text layer that could not be vectorized. */
+      kind: 'unvectorizable-text';
+      itemId: string;
+      itemName: string;
+      fontFamily: string;
+      reason: OutlineUnavailableReason;
+    }
+  | {
+      /** A generator layer whose picture the browser could not draw (B87). */
+      kind: 'unrasterizable-generator';
+      itemId: string;
+      itemName: string;
+    };
 
 export interface SvgExportResult {
   svg: string;

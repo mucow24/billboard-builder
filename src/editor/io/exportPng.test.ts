@@ -1,6 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { copyPngToClipboard, downloadPng } from './exportPng';
+import { copyPngToClipboard, downloadPng, encodePng } from './exportPng';
+
+describe('encodePng', () => {
+  // B88: toBlob encodes away from the page's thread; toDataURL held it.
+  it('encodes the canvas with toBlob, as a PNG, and never with toDataURL', async () => {
+    const png = new Blob(['png-bytes'], { type: 'image/png' });
+    const canvas = document.createElement('canvas');
+    const toBlob = vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => callback(png));
+    const toDataURL = vi.spyOn(canvas, 'toDataURL');
+
+    await expect(encodePng(canvas)).resolves.toBe(png);
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png');
+    expect(toDataURL).not.toHaveBeenCalled();
+  });
+
+  it('fails when the browser gives no picture', async () => {
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => callback(null));
+    await expect(encodePng(canvas)).rejects.toThrow('The browser could not encode the picture.');
+  });
+});
 
 describe('downloadPng', () => {
   it('downloads the PNG under the name given', () => {
@@ -10,10 +30,15 @@ describe('downloadPng', () => {
     const createElementSpy = vi
       .spyOn(document, 'createElement')
       .mockImplementation((tagName: string) => (tagName === 'a' ? anchor : originalCreateElement(tagName)));
+    const createObjectURL = vi.fn(() => 'blob:png-url');
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const png = new Blob(['png-bytes'], { type: 'image/png' });
 
-    downloadPng('data:image/png;base64,abc123', 'bb-export.png');
+    downloadPng(png, 'bb-export.png');
 
-    expect(anchor.href).toBe('data:image/png;base64,abc123');
+    expect(createObjectURL).toHaveBeenCalledWith(png);
+    expect(anchor.href).toBe('blob:png-url');
     expect(anchor.download).toBe('bb-export.png');
     expect(anchorClick).toHaveBeenCalledOnce();
 
@@ -24,7 +49,6 @@ describe('downloadPng', () => {
 describe('copyPngToClipboard', () => {
   const originalClipboard = navigator.clipboard;
   const originalClipboardItem = (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
-  const originalFetch = globalThis.fetch;
 
   afterEach(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -32,7 +56,6 @@ describe('copyPngToClipboard', () => {
       configurable: true,
     });
     (globalThis as { ClipboardItem?: unknown }).ClipboardItem = originalClipboardItem;
-    globalThis.fetch = originalFetch;
   });
 
   type Item = { types: string[]; data: Record<string, Blob | Promise<Blob>> };
@@ -40,7 +63,6 @@ describe('copyPngToClipboard', () => {
 
   /** Stubs the clipboard, as FL-11 does: nothing reaches the machine's clipboard. */
   function stubClipboard(takesPromises: boolean) {
-    globalThis.fetch = vi.fn(async () => ({ blob: async () => blob })) as unknown as typeof fetch;
     const writes: Item[][] = [];
     const write = vi.fn(async (items: Item[]) => void writes.push(items));
     Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
@@ -58,26 +80,25 @@ describe('copyPngToClipboard', () => {
   // click, so the write starts at once with a promise of the picture.
   it('writes at once, as image/png, a promise of the PNG the picture will be', async () => {
     const { write, writes } = stubClipboard(true);
-    let draw!: (dataUrl: string) => void;
+    let draw!: (png: Blob) => void;
 
     const written = copyPngToClipboard(new Promise((resolve) => (draw = resolve)));
 
     expect(write).toHaveBeenCalledOnce();
     expect(writes[0][0].types).toEqual(['image/png']);
-    draw('data:image/png;base64,abc123');
+    draw(blob);
     await written;
-    expect(globalThis.fetch).toHaveBeenCalledWith('data:image/png;base64,abc123');
     await expect(writes[0][0].data['image/png']).resolves.toBe(blob);
   });
 
   it('where ClipboardItem takes no promise, writes the PNG once the picture is there', async () => {
     const { write, writes } = stubClipboard(false);
-    let draw!: (dataUrl: string) => void;
+    let draw!: (png: Blob) => void;
 
     const written = copyPngToClipboard(new Promise((resolve) => (draw = resolve)));
 
     expect(write).not.toHaveBeenCalled();
-    draw('data:image/png;base64,abc123');
+    draw(blob);
     await written;
     expect(write).toHaveBeenCalledOnce();
     expect(writes[0][0].data['image/png']).toBe(blob);

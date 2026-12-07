@@ -355,6 +355,12 @@ function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): Fil
     if (params.stripeCentered !== undefined) note('generatorParams.stripeCentered', 'wrongType');
     return { ...params, stripeCentered: false };
   }
+  // A new Perspective Grid starts with its near edge at the bottom (-1); a
+  // saved one without a Near Point keeps 0, the default it was drawn with.
+  if (params.generatorType === 'perspectiveGrid' && !isFiniteNumber(params.perspectiveNear)) {
+    if (params.perspectiveNear !== undefined) note('generatorParams.perspectiveNear', 'wrongType');
+    return { ...params, perspectiveNear: 0 };
+  }
   if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
     if (params.opacity !== undefined) note('generatorParams.opacity', 'wrongType');
     // A CSS colour name is its colour here as anywhere (`normalizeColor`).

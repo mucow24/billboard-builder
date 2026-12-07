@@ -342,3 +342,40 @@ test.describe('PNG export of text the screen shows as one picture', () => {
     expect(await differingPixels(page, zoomedOut.atTwo, atHundred.atTwo)).toBe(0);
   });
 });
+
+test.describe('PNG encoding', () => {
+  // toDataURL encodes on the page's own thread: a 4096 px photo-like picture
+  // held the page for most of a second and built a string of tens of megabytes,
+  // which Copy to clipboard then turned back into bytes. toBlob encodes away
+  // from it. Both calls are counted here; the preview thumbnail a save to the
+  // library makes is small and still takes toDataURL, and none is made here.
+  test('FL-27 Export > PNG encodes the picture with toBlob, not toDataURL (B88)', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([createRectangleFixture({ id: 'encoded' })]));
+    await page.evaluate(() => {
+      const counts = { toBlob: 0, toDataURL: 0 };
+      (window as unknown as { __encodeCounts: typeof counts }).__encodeCounts = counts;
+      const { toBlob, toDataURL } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.toBlob = function (this: HTMLCanvasElement, ...args: Parameters<typeof toBlob>) {
+        counts.toBlob += 1;
+        return toBlob.apply(this, args);
+      };
+      HTMLCanvasElement.prototype.toDataURL = function (this: HTMLCanvasElement, ...args: Parameters<typeof toDataURL>) {
+        counts.toDataURL += 1;
+        return toDataURL.apply(this, args);
+      };
+    });
+
+    const download = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const bytes = await fs.readFile(await download.path());
+    // A PNG file, of the canvas's size.
+    expect(bytes.subarray(1, 4).toString('latin1')).toBe('PNG');
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1024, 1024]);
+    expect(await page.evaluate(() => (window as unknown as { __encodeCounts: unknown }).__encodeCounts)).toEqual({
+      toBlob: 1,
+      toDataURL: 0,
+    });
+  });
+});

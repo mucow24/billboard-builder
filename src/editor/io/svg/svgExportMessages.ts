@@ -10,8 +10,13 @@ const MAX_NAMED_LAYERS = 4;
  * The PNG export draws what the canvas draws, so it is offered as the way out.
  */
 export function formatSvgExportWarnings(warnings: readonly SvgExportWarning[]): string {
-  const byReason = new Map<OutlineUnavailableReason, SvgExportWarning[]>();
+  const byReason = new Map<OutlineUnavailableReason, TextWarning[]>();
+  const generators: string[] = [];
   for (const warning of warnings) {
+    if (warning.kind === 'unrasterizable-generator') {
+      generators.push(`“${warning.itemName}”`);
+      continue;
+    }
     const group = byReason.get(warning.reason) ?? [];
     if (!group.some((other) => other.itemId === warning.itemId && other.fontFamily === warning.fontFamily)) {
       group.push(warning);
@@ -19,10 +24,20 @@ export function formatSvgExportWarnings(warnings: readonly SvgExportWarning[]): 
     byReason.set(warning.reason, group);
   }
   const sentences = [...byReason].map(([reason, group]) => reasonSentence(reason, group));
+  if (generators.length > 0) sentences.push(generatorSentence(generators));
   return `Can't export to SVG. ${sentences.join(' ')} You can still export as PNG.`;
 }
 
-function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly SvgExportWarning[]): string {
+type TextWarning = Extract<SvgExportWarning, { kind: 'unvectorizable-text' }>;
+
+/** For the generator layers whose picture the browser could not draw (B87). */
+function generatorSentence(names: readonly string[]): string {
+  return names.length === 1
+    ? `The picture of ${nameList(names)} could not be drawn: the browser may be short of memory, so close other tabs and export again.`
+    : `The pictures of ${nameList(names)} could not be drawn: the browser may be short of memory, so close other tabs and export again.`;
+}
+
+function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly TextWarning[]): string {
   const layers = layerList(warnings);
   const one = warnings.length === 1;
   switch (reason) {
@@ -71,8 +86,12 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
 }
 
 /** “Headline” (Arial), “Tagline” (Impact) and 2 more layers. */
-function layerList(warnings: readonly SvgExportWarning[]): string {
-  const names = warnings.map((warning) => `“${warning.itemName}” (${warning.fontFamily})`);
+function layerList(warnings: readonly TextWarning[]): string {
+  return nameList(warnings.map((warning) => `“${warning.itemName}” (${warning.fontFamily})`));
+}
+
+/** “A”, “B” and 2 more layers. */
+function nameList(names: readonly string[]): string {
   if (names.length > MAX_NAMED_LAYERS) {
     const rest = names.length - (MAX_NAMED_LAYERS - 1);
     return `${names.slice(0, MAX_NAMED_LAYERS - 1).join(', ')} and ${rest} more layers`;

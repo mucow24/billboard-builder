@@ -62,7 +62,7 @@ export function createStageHandle(
       return appRef.current?.getCanvas() ?? null;
     },
 
-    async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange, screenText }) {
+    async exportToCanvas({ x, y, contentWidth, contentHeight, pixelRatio, afterChange, screenText }) {
       // The scene may not have drawn a change made just before (B45), or a
       // font registered just before (B47): wait for it first, then for the
       // images and outlines drawing it asked for. Each wait for the scene has
@@ -105,15 +105,15 @@ export function createStageHandle(
         configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
         const restoreTextPictures = showTextLayers();
         try {
-          const canvas = leavingNoRenderGroup(exportContainer, () =>
+          // A canvas of its own, which the caller encodes after the scene is
+          // put back: encoding a large picture takes a while (B88).
+          return leavingNoRenderGroup(exportContainer, () =>
             extractStraightAlphaCanvas(app.renderer, {
               target: exportContainer,
               frame: new Rectangle(x, y, contentWidth, contentHeight),
               resolution: pixelRatio,
             }),
           );
-
-          return canvas.toDataURL(mimeType);
         } finally {
           restoreTextPictures();
           const zoom = restoreViewport();

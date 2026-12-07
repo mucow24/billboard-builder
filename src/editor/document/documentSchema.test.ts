@@ -773,13 +773,18 @@ describe('a generator layer opened from its field list', () => {
 
   // An on/off set is the exception: an option it lacks is off (see below).
   const settingFields = fields.filter(({ field }) => field.type !== 'toggleGroup');
+  // A saved setting that is missing or of the wrong type reads as the default
+  // it was drawn with, where a new layer's default has changed since (B85).
+  const savedLayerDefaults: Record<string, Record<string, unknown>> = { perspectiveGrid: { perspectiveNear: 0 } };
+  const openedDefaults = (type: string, key: string, defaults: Record<string, unknown>) =>
+    key in (savedLayerDefaults[type] ?? {}) ? { ...defaults, [key]: savedLayerDefaults[type]![key] } : defaults;
 
   it.each(settingFields)('opens a $type layer saved without $key with its default', ({ type, key, defaults }) => {
     const layer = createGeneratorItem(type, 1024, 1024);
     const settings: Record<string, unknown> = { ...layer.generatorParams };
     delete settings[key];
 
-    expect(openedSettings(fileWith({ ...layer, generatorParams: settings }))).toEqual(defaults);
+    expect(openedSettings(fileWith({ ...layer, generatorParams: settings }))).toEqual(openedDefaults(type, key, defaults));
   });
 
   it.each(settingFields)(
@@ -787,7 +792,7 @@ describe('a generator layer opened from its field list', () => {
     ({ type, key, defaults }) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      expect(openedSettings(savedSettings(type, { [key]: true }))).toEqual(defaults);
+      expect(openedSettings(savedSettings(type, { [key]: true }))).toEqual(openedDefaults(type, key, defaults));
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0]?.[0]).toMatch(
         new RegExp(`^Opened with 1 setting of the wrong type, each read as missing: generator ".+" generatorParams\\.${key}\\.$`),
