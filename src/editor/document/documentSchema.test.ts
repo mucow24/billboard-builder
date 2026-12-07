@@ -920,6 +920,22 @@ describe('a generator layer opened from its field list', () => {
     expect(openedSettings(savedSettings('noise', { seedOverride: 42 })).seedOverride).toBe(42);
   });
 
+  // B86: the inspector shows 0 as no override and writes none for it, so a
+  // file's 0 or negative number, which only a hand-edited or foreign file
+  // holds, is none too, in place of a pattern drawn from seed 0.
+  it.each(['noise', 'shapes', 'bands', 'zigzags'] as const)(
+    'reads a %s seed override of 0 or below as none',
+    (generatorType) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(openedSettings(savedSettings(generatorType, { seedOverride: 0 })).seedOverride).toBeNull();
+      // It is said on opening, among the values that moved.
+      expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Opened with 1 value out of range.*generatorParams\.seedOverride\.$/)]]);
+      expect(openedSettings(savedSettings(generatorType, { seedOverride: -3 })).seedOverride).toBeNull();
+      expect(openedSettings(savedSettings(generatorType, { seedOverride: 0.5 })).seedOverride).toBe(0.5);
+      warn.mockRestore();
+    },
+  );
+
   it('refuses a layer of a generator that does not exist', () => {
     expect(() => parseProjectDocument(savedSettings('noise', { generatorType: 'sparkles' }))).toThrow();
   });
