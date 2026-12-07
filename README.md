@@ -72,7 +72,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
 | `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run notices` | Write the npm packages part of `public/THIRD-PARTY-NOTICES.txt` from the production dependencies in `package-lock.json`, each with its licence from `node_modules`; a test fails until it is run after a dependency changes |
-| `npm run preflight` | Optional, not needed to merge: run the whole suite locally (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
+| `npm run preflight` | Optional, not needed to merge: run the whole suite locally (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e), reporting in the terminal (see `docs/testing.md`) |
 | `npm run check-matrix` | Fail when an id of `docs/canvas-interaction-matrix.md` is in no test title and not marked as a gap, or a test title names an id it lacks; the gate runs it second, after the clean-tree check, and so does CI's `quality` job (`node scripts/check-matrix.mjs` alone only reports) |
 
 ## Adding Fonts
@@ -141,7 +141,7 @@ npm run e2e           # run E2E tests
 npm run e2e:headed    # run with visible browser
 ```
 
-E2E tests use Playwright against a production build served locally. Each run builds the checkout it is started from and serves it on a free port chosen by the operating system, so runs in several checkouts never share a server. Browser runs still go one at a time on a machine, through the queue in `scripts/e2eQueue.mjs` (see `CLAUDE.md`).
+E2E tests use Playwright against a production build served locally. Each run builds the checkout it is started from and serves it on a free port chosen by the operating system, so runs in several checkouts never share a server. Browser runs still go one at a time on a machine, through the queue in `scripts/e2eQueue.mjs` (see `docs/testing.md`).
 
 The run a pull request needs is GitHub's, the required check `e2e`, on Windows runners that draw with a software renderer (see "E2E on GitHub" in `CLAUDE.md`). A local run draws the WebGL canvas with the machine's GPU; nothing requires one.
 
