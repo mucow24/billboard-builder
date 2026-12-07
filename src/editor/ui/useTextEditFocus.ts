@@ -18,7 +18,8 @@ export function useTextEditOpensProperties() {
 /**
  * The Text content box takes the focus the canvas asked for, once the
  * Properties panel shows the text it was asked for alone: the whole text
- * selected for a new text, the caret at the end for one double-clicked.
+ * selected for a new text, the caret at the end for one double-clicked. A
+ * request made during a press is taken when the press ends (`afterPress`).
  */
 export function useTextEditFocus(boxRef: RefObject<HTMLTextAreaElement | null>) {
   const request = useEditorStore((state) => state.textEditRequest);
@@ -27,12 +28,20 @@ export function useTextEditFocus(boxRef: RefObject<HTMLTextAreaElement | null>) 
   useEffect(() => {
     const box = boxRef.current;
     if (!request || !box || selectedNodeIds.length !== 1 || selectedNodeIds[0] !== request.itemId) return;
-    box.focus();
-    if (request.selectAll) {
-      box.select();
-    } else {
-      box.setSelectionRange(box.value.length, box.value.length);
+    const focusBox = () => {
+      box.focus();
+      if (request.selectAll) {
+        box.select();
+      } else {
+        box.setSelectionRange(box.value.length, box.value.length);
+      }
+      takeRequest();
+    };
+    if (!request.afterPress) {
+      focusBox();
+      return;
     }
-    takeRequest();
+    window.addEventListener('pointerup', focusBox, { once: true });
+    return () => window.removeEventListener('pointerup', focusBox);
   }, [boxRef, request, selectedNodeIds, takeRequest]);
 }

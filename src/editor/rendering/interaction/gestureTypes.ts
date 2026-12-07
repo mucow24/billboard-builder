@@ -236,7 +236,7 @@ export type GestureEffect =
    * text just made, its words selected; a text double-clicked, the caret at
    * the end. The canvas does no editing of its own.
    */
-  | { kind: 'edit-text'; itemId: string; selectAll: boolean }
+  | { kind: 'edit-text'; itemId: string; selectAll: boolean; afterPress: boolean }
   | { kind: 'set-tool'; tool: CanvasTool }
   | { kind: 'set-pan'; pan: Point }
   /** The Zoom tool's click: one step about a viewport point. */

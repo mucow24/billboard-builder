@@ -131,7 +131,7 @@ function CanvasStageView({
           setActiveTool(effect.tool);
           return;
         case 'edit-text':
-          requestTextEdit({ itemId: effect.itemId, selectAll: effect.selectAll });
+          requestTextEdit({ itemId: effect.itemId, selectAll: effect.selectAll, afterPress: effect.afterPress });
           return;
         case 'set-pan':
           setPan(effect.pan);

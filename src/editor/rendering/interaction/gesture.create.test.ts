@@ -75,7 +75,7 @@ describe('step: the create tools', () => {
     const result = goldenResultOf(playPure(ctx, goldenGesture(ctx, blankCanvas, { x: 250, y: 200 }, { x: 364, y: 143 }, mods), IDLE_STATE));
     expect(result.guides).toEqual(guides);
     // A new text's box in the panel takes the focus, its words selected.
-    const editText = tool === 'text' ? [{ kind: 'edit-text', itemId: NEW_ITEM_ID, selectAll: true }] : [];
+    const editText = tool === 'text' ? [{ kind: 'edit-text', itemId: NEW_ITEM_ID, selectAll: true, afterPress: false }] : [];
     expect(result.effects).toEqual([
       { kind: 'add-item', item: expect.objectContaining(item) },
       { kind: 'set-tool', tool: 'select' },

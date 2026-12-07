@@ -289,7 +289,7 @@ describe('step: an item\'s double-click', () => {
     const result = last(playPure(wordsCtx, doubleClick(wordsCtx, itemTarget('words'), { x: 200, y: 140 }, 1), IDLE_STATE));
     expect(result.effects).toEqual([
       { kind: 'select', nodeId: 'words' },
-      { kind: 'edit-text', itemId: 'words', selectAll: false },
+      { kind: 'edit-text', itemId: 'words', selectAll: false, afterPress: true },
     ]);
 
     const lockedCtx = ctxOf(docOf([{ ...words, locked: true }]), ['words'], 1, 'select');

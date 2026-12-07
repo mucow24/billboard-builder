@@ -490,7 +490,7 @@ function doubleClickItem(state: GestureState, itemId: string, first: ItemPress |
   if (effectiveSelectedNodeId === itemId && item?.kind === 'text' && !isItemLocked(item, ctx)) {
     return result(state, [
       { kind: 'select', nodeId: itemId },
-      { kind: 'edit-text', itemId, selectAll: false },
+      { kind: 'edit-text', itemId, selectAll: false, afterPress: true },
     ]);
   }
   return unchanged(state);

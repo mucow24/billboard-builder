@@ -39,6 +39,12 @@ export interface TextEditRequest {
   itemId: string;
   /** Select the whole text, else put the caret at its end. */
   selectAll: boolean;
+  /**
+   * Asked during a press (a double-click's second): the focus waits for the
+   * press to end, since the browser's default for the mousedown that follows
+   * the pointerdown moves the focus to the page.
+   */
+  afterPress: boolean;
 }
 
 export interface EditorStoreState {

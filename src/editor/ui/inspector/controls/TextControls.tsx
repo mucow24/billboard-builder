@@ -30,10 +30,6 @@ export function TextInput({
   // typing (the canvas shortcuts leave text fields alone), so they happen
   // inside the session too.
   const { start: startTyping, end: endTyping } = useHistoryInteraction();
-  // The one multi-line box is the text's own: the canvas sends the focus here
-  // for a text just made or double-clicked.
-  const boxRef = useRef<HTMLTextAreaElement | null>(null);
-  useTextEditFocus(boxRef);
 
   function handleChange(nextValue: string) {
     startTyping();
@@ -48,15 +44,12 @@ export function TextInput({
       tooltip={tooltip}
     >
       {multiline ? (
-        <textarea
-          ref={boxRef}
-          aria-label={label}
-          className="inspector-field-control"
+        <TextArea
           disabled={disabled}
-          rows={6}
+          label={label}
           value={displayedValue}
           onBlur={endTyping}
-          onChange={(event) => handleChange(event.target.value)}
+          onChange={handleChange}
         />
       ) : (
         <input
@@ -73,5 +66,34 @@ export function TextInput({
         />
       )}
     </FieldShell>
+  );
+}
+
+interface TextAreaProps {
+  disabled: boolean;
+  label: string;
+  onBlur: () => void;
+  onChange: (value: string) => void;
+  value: string;
+}
+
+/**
+ * The one multi-line box, the text's own: six lines, wrapping. The canvas
+ * sends the focus here for a text just made or double-clicked.
+ */
+function TextArea({ disabled, label, onBlur, onChange, value }: TextAreaProps) {
+  const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  useTextEditFocus(boxRef);
+  return (
+    <textarea
+      ref={boxRef}
+      aria-label={label}
+      className="inspector-field-control"
+      disabled={disabled}
+      rows={6}
+      value={value}
+      onBlur={onBlur}
+      onChange={(event) => onChange(event.target.value)}
+    />
   );
 }

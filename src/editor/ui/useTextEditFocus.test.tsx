@@ -13,27 +13,33 @@ const box = () => screen.getByRole('textbox', { name: 'Text content' }) as HTMLT
 describe('useTextEditFocus', () => {
   it('focuses the Text content box of the text asked for, its words selected, and takes the request', () => {
     renderSelectionInspector({ selectedItem: words });
-    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: true }));
+    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: true, afterPress: false }));
 
     expect(box()).toHaveFocus();
     expect([box().selectionStart, box().selectionEnd]).toEqual([0, 9]);
     expect(useEditorStore.getState().textEditRequest).toBeNull();
   });
 
-  it('puts the caret at the end for a double-click', () => {
+  it('puts the caret at the end for a double-click, once its press has ended', () => {
     renderSelectionInspector({ selectedItem: words });
-    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: false }));
+    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: false, afterPress: true }));
 
+    // The press's mousedown would take a focus given now to the page.
+    expect(box()).not.toHaveFocus();
+    act(() => {
+      window.dispatchEvent(new Event('pointerup'));
+    });
     expect(box()).toHaveFocus();
     expect([box().selectionStart, box().selectionEnd]).toEqual([9, 9]);
+    expect(useEditorStore.getState().textEditRequest).toBeNull();
   });
 
   it('waits while the panel shows another selection', () => {
     renderSelectionInspector({ selectedItem: words });
-    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'other', selectAll: true }));
+    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'other', selectAll: true, afterPress: false }));
 
     expect(box()).not.toHaveFocus();
-    expect(useEditorStore.getState().textEditRequest).toEqual({ itemId: 'other', selectAll: true });
+    expect(useEditorStore.getState().textEditRequest).toEqual({ itemId: 'other', selectAll: true, afterPress: false });
     act(() => useEditorStore.getState().takeTextEditRequest());
   });
 
@@ -52,7 +58,7 @@ describe('useTextEditOpensProperties', () => {
     expect(useShellStore.getState().inspector).toEqual({ tab: 'layers', collapsed: true });
     renderHook(() => useTextEditOpensProperties());
 
-    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: true }));
+    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: true, afterPress: false }));
     expect(useShellStore.getState().inspector).toEqual({ tab: 'properties', collapsed: false });
     act(() => useEditorStore.getState().takeTextEditRequest());
   });

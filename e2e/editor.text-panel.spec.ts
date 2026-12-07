@@ -3,7 +3,7 @@ import { expect, test } from './support/test';
 
 import { createProjectDocument, createTextFixture } from './support/fixtures';
 import { openFreshEditor } from './support/startup';
-import { doubleClickItem, moveMouseToCanvasPoint } from './support/canvas';
+import { moveMouseToCanvasPoint } from './support/canvas';
 import { uploadProject } from './support/files';
 import { openLayersTab, selectTool } from './support/panels';
 import { readState } from './support/harness';
@@ -47,7 +47,13 @@ test.describe('text box in the Properties panel', () => {
     await uploadProject(page, createProjectDocument([createTextFixture({ id: 'words', text: 'Neon' })]), 'words.json');
     await openLayersTab(page);
 
-    await doubleClickItem(page, 'words');
+    // Two real presses: each is a mousedown too, whose default would take the focus to the page.
+    await moveMouseToCanvasPoint(page, { x: 580, y: 188 });
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect.poll(async () => (await selectedText(page))?.id).toBe('words');
     await expect(textBox(page)).toBeFocused();
     await page.keyboard.type(' city');
     await expect(textBox(page)).toHaveValue('Neon city');
