@@ -1,125 +1,142 @@
-import * as opentype from 'opentype.js';
-
-import { shapeText, type ShapingFont } from './shape';
+import { createShapingFont, shapeChangesGlyphs, shapeText, type ShapingFont } from './shape';
+import type { HarfBuzz } from './shaper';
 import type { GlyphPathStyle, OutlineFont, TextSubstitutions } from './types';
 
-type OutlineCommand = opentype.PathCommand;
+/** An outline command, in the shape SVG path data writes it: absolute, with a Z for a close. */
+export type OutlineCommand =
+  | { type: 'M' | 'L'; x: number; y: number }
+  | { type: 'Q'; x1: number; y1: number; x: number; y: number }
+  | { type: 'C'; x1: number; y1: number; x2: number; y2: number; x: number; y: number }
+  | { type: 'Z' };
 type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;
 
-/**
- * Parse font bytes into an {@link OutlineFont} via opentype.js. The font is used
- * purely as a SHAPE source — `glyphPath` returns a glyph contour placed at the
- * caller's pen position; advances/kerning come from canvas measurement upstream.
- * `substitutions` tells which glyphs the canvas draws in place of the characters'
- * own (ligatures and the like), from HarfBuzz (see `shape`; `shapingFont` is
- * asked for once the bytes have parsed). Without `shapingFont` there are none:
- * every character is outlined with its own glyph, for callers that need only
- * the contours.
- *
- * Returns null when the bytes cannot be parsed (corrupt, unsupported, or e.g. a
- * woff2 face opentype.js cannot decompress), so the caller can fall back to the
- * block+warn path instead of throwing.
- */
-export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => ShapingFont): OutlineFont | null {
-  let font: opentype.Font;
-  try {
-    font = opentype.parse(bytes);
-  } catch {
-    return null;
-  }
+/** HarfBuzz's outline of a glyph, in font units, y up (`Font.glyphToJson`). */
+type FontUnitOutline = readonly { type: string; values: number[] }[];
 
-  const slant = fontMatrixSlant(font);
-  const bearingOf = font.outlinesFormat === 'truetype' ? leftSideBearings(font, bytes) : null;
-  const shaping = shapingFont?.();
+/** What reading the glyphs from HarfBuzz gives the outline font. */
+export interface OutlineFontOptions {
+  /**
+   * Whether `substitutions` gives the glyphs the canvas draws in place of the
+   * characters' own (ligatures and the like). Default true. False for callers
+   * that need only the contours: every character is outlined with its own glyph.
+   */
+  readonly substitutions?: boolean;
+}
+
+/**
+ * Parse font bytes, a TrueType or OpenType file (not WOFF: see `woff`), into an
+ * {@link OutlineFont}, with HarfBuzz: the one font parser at run time (plan step
+ * A11, which opentype.js left). The font is used purely as a SHAPE source:
+ * `glyphPath` returns a glyph contour placed at the caller's pen position;
+ * advances and kerning come from canvas measurement upstream. `substitutions`
+ * tells which glyphs the canvas draws in place of the characters' own, from the
+ * same HarfBuzz font (see `shape`).
+ *
+ * HarfBuzz draws a TrueType glyph where its hmtx left side bearing puts it, as
+ * the browsers do (B17), and reads every glyph's bearing (opentype.js 2.0.0 did
+ * not: issue 546). Measured before the switch, over every glyph of the 209
+ * bundled files, its contours were opentype.js's but for float rounding of at
+ * most 6.1e-5 font units (docs/reviews/a11-contour-equality.md).
+ *
+ * HarfBuzz gets the file once, here, and keeps it for as long as the parsed font
+ * is kept: its memory does not shrink, so callers must not parse a file per
+ * export or per text (see `fontOutlines`).
+ *
+ * Returns null when the bytes are not a font HarfBuzz can read (corrupt, a WOFF2
+ * file, not a font at all): such a face has no glyphs. The caller then falls back
+ * to the block+warn path instead of throwing.
+ */
+export function parseOutlineFont(
+  hb: HarfBuzz,
+  bytes: ArrayBuffer,
+  options: OutlineFontOptions = {},
+): OutlineFont | null {
+  const shaping = createShapingFont(hb, bytes);
+  const numGlyphs = glyphCount(shaping.face.referenceTable('maxp'));
+  if (numGlyphs === 0) return null;
+
+  const { font, unitsPerEm } = shaping;
+  const slant = fontMatrixSlant(shaping.face.referenceTable('CFF '));
+  const openContours = shaping.face.referenceTable('glyf') !== undefined;
+  // Each glyph is drawn once: a text writes the same few glyphs many times.
+  const outlines = new Map<number, FontUnitOutline>();
+  const outlineOf = (glyph: number) => {
+    let outline = outlines.get(glyph);
+    if (!outline) {
+      outline = font.glyphToJson(glyph);
+      outlines.set(glyph, outline);
+    }
+    return outline;
+  };
 
   return {
-    unitsPerEm: font.unitsPerEm,
-    substitutions: substitutionsOf(shaping),
+    unitsPerEm,
+    substitutions: options.substitutions === false ? () => null : substitutionsOf(shaping),
     // In no language, as the canvas draws: see `shapeText`.
-    chainsText: (text: string) => shaping?.chainsGlyphs === true && shapeText(shaping, text) !== null,
-    hasGlyph: (ch: string) => font.hasChar(ch),
-    // `ch` is a character, or the index of a glyph `substitutions` named.
-    // `style.slant` is the lean of faked italic. Both leans are about the baseline,
-    // so together they are their sum.
+    chainsText: (text: string) => shaping.chainsGlyphs && shapeChangesGlyphs(shaping, text),
+    hasGlyph: (ch: string) => nominalGlyph(shaping, ch) !== undefined,
+    // `ch` is a character, or the index of a glyph `substitutions` named. A
+    // character the font has no glyph for is drawn with its .notdef glyph, 0.
+    // `style.slant` is the lean of faked italic. Both leans are about the
+    // baseline, so together they are their sum.
     glyphPath(ch: string | number, fontSizePx: number, penX: number, baselineY: number, style: GlyphPathStyle = {}) {
-      const glyph = typeof ch === 'string' ? font.charToGlyph(ch) : ch < font.numGlyphs ? font.glyphs.get(ch) : null;
-      if (!glyph) return null;
-      // opentype places glyphs by baseline origin (x, y) = (penX, baselineY),
-      // with a TrueType glyph where its coordinates put it.
-      const shift = bearingOf ? (bearingShift(glyph, bearingOf) * fontSizePx) / font.unitsPerEm : 0;
-      const outline = glyph.getPath(penX + shift, baselineY, fontSizePx).commands;
+      const glyph = typeof ch === 'string' ? (nominalGlyph(shaping, ch) ?? 0) : ch < numGlyphs ? ch : null;
+      if (glyph === null) return null;
+      const outline = placeOutline(outlineOf(glyph), fontSizePx / unitsPerEm, penX, baselineY, openContours);
       const lean = slant + (style.slant ?? 0);
       return outlinePathData(lean === 0 ? outline : slantOutline(outline, lean, baselineY), style.closed);
     },
   };
 }
 
-/**
- * How far right of where opentype.js puts a glyph's outline the browser draws it,
- * in font units: the glyph's left side bearing (hmtx) less the left edge of its
- * coordinates (glyf xMin), for TrueType outlines. Browsers and HarfBuzz place a
- * TrueType glyph by its bearing, so that its outline starts that far right of
- * the pen; opentype.js keeps the coordinates as stored. In most fonts the two
- * are equal; in some they are not (Rahkshi Font's B by 1,275 units, Sarina's Y
- * by 75). CFF outlines have no such bearing (see `parseOutlineFont`). 0 where
- * the bearing is not known. (Reading `xMin` makes opentype.js read the glyph's
- * outline, which it keeps.)
- */
-function bearingShift(glyph: opentype.Glyph, bearingOf: (glyph: opentype.Glyph) => number | undefined): number {
-  const leftSideBearing = bearingOf(glyph);
-  const { xMin } = glyph;
-  if (leftSideBearing === undefined || xMin === undefined) return 0;
-  const shift = leftSideBearing - xMin;
-  return Number.isFinite(shift) ? shift : 0;
+/** The glyph the font's cmap maps the first character of `ch` to; undefined where it maps it to none. */
+function nominalGlyph(shaping: ShapingFont, ch: string): number | undefined {
+  const code = ch.codePointAt(0);
+  return code === undefined ? undefined : shaping.font.nominalGlyph(code);
 }
 
 /**
- * The left side bearing of a glyph of `font`, from its hmtx table.
- *
- * The table gives the first `numberOfHMetrics` glyphs an advance and a bearing
- * each, and every glyph after them a bearing alone. opentype.js 2.0.0 reads only
- * the first part, and gives each later glyph the last bearing of it
- * (`parseHmtxTableAll`): Linefont's glyphs from 260 on all get -50, where the
- * table says -55, -85, -99 and so on. This is opentype.js issue 546
- * (https://github.com/opentypejs/opentype.js/issues/546), which its pull
- * request 559 addresses: once the version used here reads the trailing
- * bearings, this can go. Those are read here from `bytes`, the font's file.
- * Where the file is not a bare TrueType file (WOFF, say), they are not known
- * (undefined): the font loader therefore parses a WOFF file as the file it
- * wraps (`parseFile` in `fontOutlines.ts`, B28).
+ * `outline`, in font units with y up, scaled by `scale` and placed with its
+ * origin at (penX, baselineY), y down as SVG has it. With `openContours` (a
+ * TrueType font), without the Z that ends each contour: a TrueType glyph's
+ * contours were written open, as opentype.js gave them, before HarfBuzz drew
+ * them, and a fill closes them all the same; `GlyphPathStyle.closed` writes the
+ * Z for an outline that is stroked (see `outlinePathData`).
  */
-function leftSideBearings(font: opentype.Font, bytes: ArrayBuffer): (glyph: opentype.Glyph) => number | undefined {
-  const numberOfHMetrics: unknown = font.tables.hhea?.numberOfHMetrics;
-  const metrics = typeof numberOfHMetrics === 'number' ? numberOfHMetrics : 0;
-  const trailing = trailingBearings(bytes, metrics);
-  return (glyph) => (glyph.index < metrics ? glyph.leftSideBearing : trailing?.(glyph.index - metrics));
-}
-
-/** TrueType's version tags for a bare font file: 1.0, and Apple's 'true'. */
-const TRUETYPE_VERSIONS = new Set([0x00010000, 0x74727565]);
-
-/**
- * The bearings that follow the `metrics` full metrics in the hmtx table of the
- * TrueType file `bytes`, by their place after them; null where there is no such
- * table to read, and undefined past its end.
- */
-function trailingBearings(bytes: ArrayBuffer, metrics: number): ((at: number) => number | undefined) | null {
-  const view = new DataView(bytes);
-  if (view.byteLength < 12 || !TRUETYPE_VERSIONS.has(view.getUint32(0))) return null;
-  const tables = view.getUint16(4);
-  for (let index = 0; index < tables; index += 1) {
-    const record = 12 + index * 16;
-    if (record + 16 > view.byteLength) return null;
-    if (view.getUint32(record) !== 0x686d7478) continue; // 'hmtx'
-    const offset = view.getUint32(record + 8);
-    const end = Math.min(view.byteLength, offset + view.getUint32(record + 12));
-    const start = offset + metrics * 4;
-    return (at) => {
-      const position = start + at * 2;
-      return position + 2 <= end ? view.getInt16(position) : undefined;
-    };
+function placeOutline(
+  outline: FontUnitOutline,
+  scale: number,
+  penX: number,
+  baselineY: number,
+  openContours: boolean,
+): OutlineCommand[] {
+  const x = (value: number) => penX + value * scale;
+  const y = (value: number) => baselineY - value * scale;
+  const commands: OutlineCommand[] = [];
+  for (const { type, values: v } of outline) {
+    switch (type) {
+      case 'M':
+      case 'L':
+        commands.push({ type, x: x(v[0]), y: y(v[1]) });
+        break;
+      case 'Q':
+        commands.push({ type, x1: x(v[0]), y1: y(v[1]), x: x(v[2]), y: y(v[3]) });
+        break;
+      case 'C':
+        commands.push({ type, x1: x(v[0]), y1: y(v[1]), x2: x(v[2]), y2: y(v[3]), x: x(v[4]), y: y(v[5]) });
+        break;
+      case 'Z':
+        if (!openContours) commands.push({ type });
+        break;
+    }
   }
-  return null;
+  return commands;
+}
+
+/** The number of glyphs a maxp table gives; 0 where there is none, as in a file that is not a font. */
+function glyphCount(maxp: Uint8Array | undefined): number {
+  if (!maxp || maxp.byteLength < 6) return 0;
+  return new DataView(maxp.buffer, maxp.byteOffset, maxp.byteLength).getUint16(4);
 }
 
 /**
@@ -129,30 +146,121 @@ function trailingBearings(bytes: ArrayBuffer, metrics: number): ((at: number) =>
  * canvas measures it and has no such move. The export refuses the text such a
  * font would draw otherwise (`OutlineFont.chainsText`, B57).
  */
-function substitutionsOf(shaping: ShapingFont | undefined): (text: string) => TextSubstitutions | null {
-  if (!shaping || shaping.chainsGlyphs) return () => null;
+function substitutionsOf(shaping: ShapingFont): (text: string) => TextSubstitutions | null {
+  if (shaping.chainsGlyphs) return () => null;
   // In no language, as the canvas draws: see `shapeText`.
   return (text) => shapeText(shaping, text);
 }
 
+/** The FontMatrix operator of a CFF DICT: escape (12), then 7. */
+const FONT_MATRIX = 0x0c07;
+
 /**
  * How far a CFF font's font matrix leans its outlines: the distance a point moves to
- * the right for each unit of its height above the baseline. 0 for a plain matrix and
- * for fonts that have none (TrueType outlines).
+ * the right for each unit of its height above the baseline. 0 for a plain matrix, for
+ * fonts that have none (TrueType outlines), and for a CFF table that cannot be read.
  *
  * The matrix `[a b c d tx ty]` maps glyph units to the em: x' = a·x + c·y. A plain
  * font has `[0.001 0 0 0.001 0 0]`. Some obliques store upright outlines and lean
  * them with `c` instead of drawing them slanted.
- * Browsers apply the matrix when they render text; opentype.js parses it but returns
- * the outlines as stored, so the export has to apply it to come out as slanted as the
- * canvas. Only this lean is taken from the matrix: the scale is opentype.js's, from
- * the font's unitsPerEm.
+ * Browsers apply the matrix when they render text; HarfBuzz draws the outlines as
+ * stored (measured: a matrix given a lean moves none of its points), so the export
+ * has to apply it to come out as slanted as the canvas. Only this lean is taken
+ * from the matrix: the scale is the font's unitsPerEm.
  */
-function fontMatrixSlant(font: opentype.Font): number {
-  const matrix: unknown = font.tables.cff?.topDict?.fontMatrix;
-  if (!Array.isArray(matrix)) return 0;
+export function fontMatrixSlant(cff: Uint8Array | undefined): number {
+  const matrix = cff ? topDictOperands(cff, FONT_MATRIX) : null;
+  if (!matrix || matrix.length < 3) return 0;
   const slant = matrix[2] / matrix[0];
   return Number.isFinite(slant) ? slant : 0;
+}
+
+/**
+ * The operands of `operator` in the Top DICT of the CFF table `cff` (the first
+ * font of its FontSet), or null where it is not there or the table ends early.
+ * The table starts with a header, then the Name INDEX, then the Top DICT INDEX.
+ */
+function topDictOperands(cff: Uint8Array, operator: number): number[] | null {
+  if (cff.byteLength < 4 || cff[0] !== 1) return null;
+  const names = indexEnd(cff, cff[2]);
+  if (names === null || names + 2 > cff.byteLength) return null;
+  const count = (cff[names] << 8) | cff[names + 1];
+  const offSize = cff[names + 2];
+  if (count === 0 || offSize < 1 || offSize > 4) return null;
+  const offset = (at: number) => readOffset(cff, names + 3 + at * offSize, offSize);
+  const base = names + 3 + (count + 1) * offSize - 1;
+  const first = offset(0);
+  const next = offset(1);
+  if (first === null || next === null) return null;
+  return dictOperands(cff.subarray(base + first, Math.min(cff.byteLength, base + next)), operator);
+}
+
+/** Where the INDEX at `at` in `data` ends; null where it runs past the data. */
+function indexEnd(data: Uint8Array, at: number): number | null {
+  if (at + 2 > data.byteLength) return null;
+  const count = (data[at] << 8) | data[at + 1];
+  if (count === 0) return at + 2;
+  const offSize = data[at + 2];
+  if (offSize < 1 || offSize > 4) return null;
+  const last = readOffset(data, at + 3 + count * offSize, offSize);
+  return last === null ? null : at + 3 + (count + 1) * offSize - 1 + last;
+}
+
+function readOffset(data: Uint8Array, at: number, size: number): number | null {
+  if (at + size > data.byteLength) return null;
+  let value = 0;
+  for (let index = 0; index < size; index += 1) value = value * 256 + data[at + index];
+  return value;
+}
+
+/** The operands of `operator` (12 n written as 0x0c00 + n) in the CFF DICT `dict`; null where it has none. */
+function dictOperands(dict: Uint8Array, operator: number): number[] | null {
+  let operands: number[] = [];
+  for (let at = 0; at < dict.byteLength; ) {
+    const b0 = dict[at];
+    if (b0 <= 21) {
+      const op = b0 === 12 ? 0x0c00 + (dict[at + 1] ?? 0) : b0;
+      at += b0 === 12 ? 2 : 1;
+      if (op === operator) return operands;
+      operands = [];
+    } else if (b0 === 28) {
+      operands.push(((dict[at + 1] << 24) >> 16) | dict[at + 2]);
+      at += 3;
+    } else if (b0 === 29) {
+      operands.push((dict[at + 1] << 24) | (dict[at + 2] << 16) | (dict[at + 3] << 8) | dict[at + 4]);
+      at += 5;
+    } else if (b0 === 30) {
+      const [value, end] = realOperand(dict, at + 1);
+      operands.push(value);
+      at = end;
+    } else if (b0 >= 32 && b0 <= 246) {
+      operands.push(b0 - 139);
+      at += 1;
+    } else if (b0 >= 247 && b0 <= 250) {
+      operands.push((b0 - 247) * 256 + dict[at + 1] + 108);
+      at += 2;
+    } else if (b0 >= 251 && b0 <= 254) {
+      operands.push(-(b0 - 251) * 256 - dict[at + 1] - 108);
+      at += 2;
+    } else {
+      return null;
+    }
+  }
+  return null;
+}
+
+const REAL_NIBBLES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', 'e', 'e-', '', '-'];
+
+/** A CFF real number, written in nibbles from `at` to the nibble 0xf: its value, and where the next operand starts. */
+function realOperand(dict: Uint8Array, at: number): [number, number] {
+  let text = '';
+  for (let position = at; position < dict.byteLength; position += 1) {
+    for (const nibble of [dict[position] >> 4, dict[position] & 0x0f]) {
+      if (nibble === 0x0f) return [Number(text), position + 1];
+      text += REAL_NIBBLES[nibble] ?? '';
+    }
+  }
+  return [Number.NaN, dict.byteLength];
 }
 
 /**
@@ -191,12 +299,12 @@ function slantOutline(
  * nothing to draw, and when a coordinate is not a finite number: a glyph that cannot
  * be placed is left out rather than written as path data no renderer can read.
  *
- * This replaces opentype.js's `path.toPathData(2)`, which (in 2.0.0) writes two kinds
+ * This replaced opentype.js's `path.toPathData(2)`, which (in 2.0.0) writes two kinds
  * of coordinate wrongly: one less than 1e-6 above a whole number becomes the text
  * `NaN`, and one in (-0.005, 0) becomes a `0` with nothing between it and the number
  * before it (`L74.200`). Floating-point noise makes both common, and a renderer stops
  * drawing a <path> at the first command it cannot read, which costs a text layer every
- * glyph after the bad one. Apart from that the output is what `toPathData(2)` gives:
+ * glyph after the bad one. Apart from that the output is what `toPathData(2)` gave:
  * the same commands and the same number format.
  *
  * `closed` ends every contour with a Z, for outlines that are stroked (see
