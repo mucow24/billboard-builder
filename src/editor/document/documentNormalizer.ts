@@ -338,7 +338,7 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 /**
- * The two settings older files lack, filled before the walk:
+ * The three settings older files lack, filled before the walk:
  *
  * Diagonal bands saved before the bands were centered on the item keep their
  * old layout, so they look the same.
@@ -347,13 +347,23 @@ function isFiniteNumber(value: unknown): value is number {
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
  *
- * Either setting held with a value of the wrong type is read as missing, and
+ * A Perspective Grid's Near Point used to default to 0. A new grid starts at
+ * -1 (B85); one saved without a Near Point keeps 0, so it looks the same.
+ *
+ * Any of these held with a value of the wrong type (or, for the Near Point, a
+ * number that is not finite) is read as missing, and
  * noted (see `normalizeParamField`).
  */
 function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): FileGeneratorParams {
   if (params.generatorType === 'bands' && typeof params.stripeCentered !== 'boolean') {
     if (params.stripeCentered !== undefined) note('generatorParams.stripeCentered', 'wrongType');
     return { ...params, stripeCentered: false };
+  }
+  // A new Perspective Grid starts with its near edge at the bottom (-1); a
+  // saved one without a Near Point keeps 0, the default it was drawn with.
+  if (params.generatorType === 'perspectiveGrid' && !isFiniteNumber(params.perspectiveNear)) {
+    if (params.perspectiveNear !== undefined) note('generatorParams.perspectiveNear', 'wrongType');
+    return { ...params, perspectiveNear: 0 };
   }
   if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
     if (params.opacity !== undefined) note('generatorParams.opacity', 'wrongType');

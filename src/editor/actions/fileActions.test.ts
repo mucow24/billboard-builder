@@ -6,7 +6,7 @@ import { EXPORT_FONT_WAIT_MS } from './exportFonts';
 import type { ProjectDocument } from '../document/documentTypes';
 import type { SvgExportWarning } from '../io/svg/svgExportTypes';
 import { runSvgExport } from '../io/svg/browserSvgExport';
-import { downloadBlob, downloadUrl } from '../io/download';
+import { downloadBlob } from '../io/download';
 import { downloadProject } from '../io/projectFile';
 import { isImageBroken, retryImages } from '../state/imageLoadStatus';
 import { useEditorStore } from '../state/store';
@@ -22,7 +22,12 @@ vi.mock(import('../io/images'), async (importOriginal) => ({ ...(await importOri
 vi.mock(import('../io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
 vi.mock(import('../io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
 vi.mock(import('../io/projectFile'), () => ({ downloadProject: vi.fn() }));
-vi.mock(import('../io/exportPng'), async (importOriginal) => ({ ...(await importOriginal()), copyPngToClipboard: vi.fn() }));
+// The stand-in stage hands over a canvas that carries its picture (`rendererHandle`).
+vi.mock(import('../io/exportPng'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  copyPngToClipboard: vi.fn(),
+  encodePng: vi.fn(async (canvas: HTMLCanvasElement) => (canvas as unknown as { picture: Blob }).picture),
+}));
 vi.mock(import('../state/imageLoadStatus'), async (importOriginal) => ({
   ...(await importOriginal()),
   isImageBroken: vi.fn((src: string) => src === '/broken.png'),
@@ -31,7 +36,6 @@ vi.mock(import('../state/imageLoadStatus'), async (importOriginal) => ({
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadBlobMock = vi.mocked(downloadBlob);
-const downloadUrlMock = vi.mocked(downloadUrl);
 const downloadProjectMock = vi.mocked(downloadProject);
 const writePngToClipboardMock = vi.mocked(writePngToClipboard);
 // As a browser does: the write ends with the picture it was handed (B46).
@@ -82,8 +86,16 @@ function errorMessage() {
   return useAppStatus.getState().errorMessage;
 }
 
-function rendererHandle(exportToDataURL: CanvasPngSource['exportToDataURL']): CanvasPngSource {
-  return { exportToDataURL };
+/**
+ * A stage whose export is the picture `exportPicture` resolves to (a string
+ * standing for the PNG), carried on the canvas it hands over.
+ */
+function rendererHandle(
+  exportPicture: (options: Parameters<CanvasPngSource['exportToCanvas']>[0]) => Promise<string>,
+): CanvasPngSource {
+  return {
+    exportToCanvas: async (options) => ({ picture: await exportPicture(options) }) as unknown as HTMLCanvasElement,
+  };
 }
 
 const warning: SvgExportWarning = {
@@ -106,7 +118,7 @@ describe('exportPng', () => {
     const ok = await exportPng(rendererHandle(async () => 'data:image/png;base64,abc'));
 
     expect(ok).toBe(true);
-    expect(downloadUrlMock).toHaveBeenCalledWith('data:image/png;base64,abc', 'banner.png');
+    expect(downloadBlobMock).toHaveBeenCalledWith('data:image/png;base64,abc', 'banner.png');
     expect(errorMessage()).toBeNull();
   });
 
@@ -116,7 +128,7 @@ describe('exportPng', () => {
     const ok = await exportPng(rendererHandle(() => Promise.reject(new Error('The canvas is not ready.'))));
 
     expect(ok).toBe(false);
-    expect(downloadUrlMock).not.toHaveBeenCalled();
+    expect(downloadBlobMock).not.toHaveBeenCalled();
     expect(errorMessage()).toBe('Failed to export PNG: The canvas is not ready.');
   });
 
@@ -166,7 +178,7 @@ describe('exportSvg', () => {
     const ok = await exportPng(rendererHandle(async () => 'data:image/png;base64,abc'));
 
     expect(ok).toBe(true);
-    expect(downloadUrlMock).toHaveBeenCalledOnce();
+    expect(downloadBlobMock).toHaveBeenCalledOnce();
   });
 
   it('reports an error when export throws', async () => {
@@ -239,19 +251,19 @@ describe('a document showing an image that could not be loaded', () => {
     // The write started in the click got no picture, and nothing is said of it.
     await expect(pictureWritten()).rejects.toThrow();
     expect(errorMessage()).toBeNull();
-    expect(downloadUrlMock).not.toHaveBeenCalled();
+    expect(downloadBlobMock).not.toHaveBeenCalled();
   });
 
   it('removing the broken images exports the PNG again, as any export after a change', async () => {
     openInEditor(document);
-    const exportToDataURL = vi.fn(async () => 'data:image/png;base64,abc');
+    const exportPicture = vi.fn(async () => 'data:image/png;base64,abc');
 
-    expect(await answered(() => exportPng(rendererHandle(exportToDataURL)), 'remove')).toBe(true);
+    expect(await answered(() => exportPng(rendererHandle(exportPicture)), 'remove')).toBe(true);
     expect(layerNames()).toEqual(['Photo']);
     // No image is tried again; the stage waits for the canvas to draw the
     // document without the removed ones, as it does for every export (B45).
-    expect(exportToDataURL).toHaveBeenLastCalledWith(expect.objectContaining({ afterChange: false }));
-    expect(downloadUrlMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,abc', 'banner.png');
+    expect(exportPicture).toHaveBeenLastCalledWith(expect.objectContaining({ afterChange: false }));
+    expect(downloadBlobMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,abc', 'banner.png');
   });
 
   it('removing the broken images copies to the clipboard when that was asked for', async () => {
@@ -259,7 +271,7 @@ describe('a document showing an image that could not be loaded', () => {
 
     expect(await answered(() => copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc')), 'remove')).toBe(true);
     await expect(pictureWritten(writePngToClipboardMock.mock.calls.length - 1)).resolves.toBe('data:image/png;base64,abc');
-    expect(downloadUrlMock).not.toHaveBeenCalled();
+    expect(downloadBlobMock).not.toHaveBeenCalled();
   });
   it('tries the shown broken image and loads the hidden one together, so the dialog opens within one 10 s deadline', async () => {
     vi.useFakeTimers();
@@ -320,10 +332,10 @@ describe('a document showing an image that could not be loaded', () => {
     openInEditor(document);
     const { refuse } = refuseNextWrite();
     let draw!: () => void;
-    const exportToDataURL = vi.fn(() => new Promise<string>((resolve) => (draw = () => resolve('data:image/png;base64,abc'))));
+    const exportPicture = vi.fn(() => new Promise<string>((resolve) => (draw = () => resolve('data:image/png;base64,abc'))));
 
-    const copied = copyPngToClipboard(rendererHandle(exportToDataURL));
-    await vi.waitFor(() => expect(exportToDataURL).toHaveBeenCalled());
+    const copied = copyPngToClipboard(rendererHandle(exportPicture));
+    await vi.waitFor(() => expect(exportPicture).toHaveBeenCalled());
     refuse();
     expect(await copied).toBe(false);
     draw();
@@ -433,83 +445,83 @@ describe('a document whose bundled font is still loading', () => {
   });
 
   it('exports the PNG once the font is in, after the canvas has drawn it', async () => {
-    const exportToDataURL = vi.fn(async () => png);
+    const exportPicture = vi.fn(async () => png);
     const finish = holdLateFont();
     openInEditor(lateDocument());
 
-    const exported = exportPng(rendererHandle(exportToDataURL));
+    const exported = exportPng(rendererHandle(exportPicture));
     await aTurn();
-    expect(exportToDataURL).not.toHaveBeenCalled();
+    expect(exportPicture).not.toHaveBeenCalled();
     finish();
     expect(await exported).toBe(true);
     // Drawing the arrived font is the stage's own wait now (B47), not two frames.
-    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: false }));
-    expect(downloadUrlMock).toHaveBeenCalledWith(png, 'late.png');
+    expect(exportPicture).toHaveBeenCalledWith(expect.objectContaining({ afterChange: false }));
+    expect(downloadBlobMock).toHaveBeenCalledWith(png, 'late.png');
   });
 
   it('copies the PNG once the font is in, after the canvas has drawn it', async () => {
-    const exportToDataURL = vi.fn(async () => png);
+    const exportPicture = vi.fn(async () => png);
     const finish = holdLateFont();
     openInEditor(lateDocument());
 
-    const copied = copyPngToClipboard(rendererHandle(exportToDataURL));
+    const copied = copyPngToClipboard(rendererHandle(exportPicture));
     // B46: the clipboard is handed its write in the click, the picture to come.
     expect(writePngToClipboardMock).toHaveBeenCalledOnce();
     await aTurn();
-    expect(exportToDataURL).not.toHaveBeenCalled();
+    expect(exportPicture).not.toHaveBeenCalled();
     finish();
     expect(await copied).toBe(true);
     // Drawing the arrived font is the stage's own wait now (B47), not two frames.
-    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: false }));
+    expect(exportPicture).toHaveBeenCalledWith(expect.objectContaining({ afterChange: false }));
     await expect(pictureWritten()).resolves.toBe(png);
   });
 
   it('keeps the browser\'s message when it refused the write before a font still loading after the wait', async () => {
     vi.useFakeTimers();
     try {
-      const exportToDataURL = vi.fn(async () => png);
+      const exportPicture = vi.fn(async () => png);
       holdLateFont();
       openInEditor(lateDocument());
       refuseNextWriteAtOnce();
 
-      expect(await copyPngToClipboard(rendererHandle(exportToDataURL))).toBe(false);
+      expect(await copyPngToClipboard(rendererHandle(exportPicture))).toBe(false);
       expect(errorMessage()).toBe(refusalMessage);
       await vi.advanceTimersByTimeAsync(EXPORT_FONT_WAIT_MS);
       await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
       expect(errorMessage()).toBe(refusalMessage);
-      expect(exportToDataURL).not.toHaveBeenCalled();
+      expect(exportPicture).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
   });
 
   it('makes no picture once a font arrives after the browser refused the write', async () => {
-    const exportToDataURL = vi.fn(async () => png);
+    const exportPicture = vi.fn(async () => png);
     const finish = holdLateFont();
     openInEditor(lateDocument());
     refuseNextWriteAtOnce();
 
-    expect(await copyPngToClipboard(rendererHandle(exportToDataURL))).toBe(false);
+    expect(await copyPngToClipboard(rendererHandle(exportPicture))).toBe(false);
     finish();
     await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
-    expect(exportToDataURL).not.toHaveBeenCalled();
+    expect(exportPicture).not.toHaveBeenCalled();
     expect(errorMessage()).toBe(refusalMessage);
   });
 
   it('says the font is still loading, and makes nothing, when it is not in after EXPORT_FONT_WAIT_MS', async () => {
     vi.useFakeTimers();
     try {
-      const exportToDataURL = vi.fn(async () => png);
+      const exportPicture = vi.fn(async () => png);
       holdLateFont();
       openInEditor(lateDocument());
 
-      const exported = exportPng(rendererHandle(exportToDataURL));
+      const exported = exportPng(rendererHandle(exportPicture));
       await vi.advanceTimersByTimeAsync(EXPORT_FONT_WAIT_MS - 1);
-      expect(exportToDataURL).not.toHaveBeenCalled();
+      expect(exportPicture).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(await exported).toBe(false);
-      expect(exportToDataURL).not.toHaveBeenCalled();
-      expect(downloadUrlMock).not.toHaveBeenCalled();
+      expect(exportPicture).not.toHaveBeenCalled();
+      expect(downloadBlobMock).not.toHaveBeenCalled();
       expect(errorMessage()).toBe("Can't export the PNG yet: the font Late Sans is still loading. Try again in a moment.");
     } finally {
       vi.useRealTimers();
@@ -634,23 +646,22 @@ describe('importImageFiles, and what the PNG export asks of the canvas', () => {
   });
 
   it('asks for the whole canvas, one image pixel per canvas pixel, its text drawn at the export\'s resolution', async () => {
-    const exportToDataURL = vi.fn(async () => 'data:image/png;base64,stage');
+    const exportPicture = vi.fn(async () => 'data:image/png;base64,stage');
     openInEditor(createDefaultProjectDocument());
 
-    await expect(exportPng(rendererHandle(exportToDataURL))).resolves.toBe(true);
+    await expect(exportPng(rendererHandle(exportPicture))).resolves.toBe(true);
 
-    expect(exportToDataURL).toHaveBeenCalledExactlyOnceWith({
+    expect(exportPicture).toHaveBeenCalledExactlyOnceWith({
       x: 0,
       y: 0,
       contentWidth: 2048,
       contentHeight: 2048,
       pixelRatio: 1,
-      mimeType: 'image/png',
       afterChange: false,
       // A file: its text drawn at the export's resolution (B3).
       screenText: false,
     });
-    expect(downloadUrlMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,stage', 'Untitled canvas.png');
+    expect(downloadBlobMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,stage', 'Untitled canvas.png');
   });
 
   it('copies nothing, and leaves an earlier message, without a renderer', async () => {

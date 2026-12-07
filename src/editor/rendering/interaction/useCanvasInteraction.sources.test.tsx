@@ -34,8 +34,8 @@ function makeStageRef() {
     getCanvasElement() {
       return hasCanvas ? ({ getBoundingClientRect: () => bounds } as unknown as HTMLCanvasElement) : null;
     },
-    async exportToDataURL() {
-      return '';
+    async exportToCanvas() {
+      return document.createElement('canvas');
     },
   };
 
@@ -937,7 +937,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 1000, width: 1000, height: 1000, x: 0, y: 0, toJSON: () => ({}) });
     window.document.body.append(canvas);
     const stageRef: React.RefObject<StageHandle | null> = {
-      current: { getSceneRoot: () => null, pickSceneNode: () => null, getCanvasElement: () => canvas, exportToDataURL: async () => '' },
+      current: { getSceneRoot: () => null, pickSceneNode: () => null, getCanvasElement: () => canvas, exportToCanvas: async () => document.createElement('canvas') },
     };
     const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef });
     const { result } = renderHook(() => useHookOn(params));

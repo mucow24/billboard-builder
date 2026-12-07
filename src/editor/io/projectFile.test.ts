@@ -96,7 +96,13 @@ describe('project file helpers', () => {
       } as unknown as HTMLAnchorElement;
     });
 
-    downloadProject(projectDocument);
+    vi.useFakeTimers();
+    try {
+      downloadProject(projectDocument);
+      vi.runAllTimers();
+    } finally {
+      vi.useRealTimers();
+    }
 
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();

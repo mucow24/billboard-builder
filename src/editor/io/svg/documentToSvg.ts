@@ -112,6 +112,10 @@ function serializeLeaf(
       return wrapItem(item, effectiveOpacity, imageShape(item, defs, ids), filterAttr);
     case 'generator': {
       const dataUrl = deps.rasterizer.rasterizeGenerator(item, item.width, item.height);
+      if (dataUrl === '') {
+        warnings.push({ kind: 'unrasterizable-generator', itemId: item.id, itemName: item.name });
+        return '';
+      }
       // The normalizer pins a generator to the origin, unturned, which is
       // where the canvas draws it.
       return wrapItem(item, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);

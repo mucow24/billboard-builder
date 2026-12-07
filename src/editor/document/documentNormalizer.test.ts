@@ -1042,9 +1042,29 @@ describe('document normalizer', () => {
         fonts: [],
       });
 
-      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual(layer.generatorParams);
+      // A Perspective Grid's Near Point reads as 0, the default it was drawn with before new layers started at -1 (B85).
+      const expected =
+        generatorType === 'perspectiveGrid' && key === 'perspectiveNear'
+          ? { ...layer.generatorParams, perspectiveNear: 0 }
+          : layer.generatorParams;
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual(expected);
     },
   );
+
+  it('opens a Perspective Grid saved without a Near Point at 0, where it was drawn, though a new one starts at -1 (B85)', () => {
+    const layer = createGeneratorItem('perspectiveGrid', 1024, 1024);
+    expect(layer.generatorParams).toMatchObject({ perspectiveNear: -1 });
+    const { perspectiveNear: ignored, ...saved } = layer.generatorParams as Record<string, unknown>;
+    void ignored;
+
+    const normalized = normalizeProjectDocument({
+      version: 2,
+      nodes: [{ ...layer, generatorParams: saved } as unknown as GeneratorCanvasItem],
+      fonts: [],
+    });
+
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ perspectiveNear: 0 });
+  });
 
   it('keeps the locked and hidden state of a group', () => {
     const group = { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true };

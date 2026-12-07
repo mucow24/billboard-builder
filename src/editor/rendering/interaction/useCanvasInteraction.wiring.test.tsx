@@ -34,7 +34,7 @@ const stageRef: RefObject<StageHandle | null> = {
     getSceneRoot: () => null,
     pickSceneNode: () => null,
     getCanvasElement: () => ({ getBoundingClientRect: () => bounds }) as unknown as HTMLCanvasElement,
-    exportToDataURL: async () => '',
+    exportToCanvas: async () => globalThis.document.createElement('canvas'),
   },
 };
 

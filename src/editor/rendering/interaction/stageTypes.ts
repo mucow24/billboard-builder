@@ -10,7 +10,6 @@ export interface StageExportOptions {
   contentWidth: number;
   contentHeight: number;
   pixelRatio: number;
-  mimeType: string;
   /**
    * What the canvas shows has just changed outside the document (images tried
    * again): wait two frames for it to draw that. A change to the document, a
@@ -59,8 +58,10 @@ export interface StageHandle {
   getCanvasElement(): HTMLCanvasElement | null;
 
   /**
-   * The canvas content as a data URL, drawn without the editing overlays,
-   * the viewport's pan and zoom put back afterwards.
+   * The canvas content as a canvas of its own, drawn without the editing
+   * overlays, the viewport's pan and zoom put back afterwards. The caller
+   * encodes it: a file with `toBlob`, which does not hold up the page while
+   * a large picture is encoded (B88).
    *
    * The area exported is `contentWidth` by `contentHeight` canvas px from
    * (`x`, `y`), which is (0, 0) unless given: the proof kit's capture
@@ -70,5 +71,5 @@ export interface StageHandle {
    * and with why if the canvas has not drawn the document the editor holds
    * within 10 s (B45).
    */
-  exportToDataURL(options: StageExportOptions): Promise<string>;
+  exportToCanvas(options: StageExportOptions): Promise<HTMLCanvasElement>;
 }

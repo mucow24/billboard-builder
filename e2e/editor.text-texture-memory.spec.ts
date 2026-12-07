@@ -96,7 +96,6 @@ test.describe('memory of text after a zoom (B91)', () => {
         .map(({ mipmappedBytes, pooledCanvasBytes }) => `${megabytes(mipmappedBytes)}, ${megabytes(pooledCanvasBytes)}`)
         .join(' -> '),
     });
-    console.log('B91', JSON.stringify({ before, zoomedIn, after }));
     // The visit drew every text larger: there was something to give back.
     expect(zoomedIn.mipmappedBytes).toBeGreaterThan(before.mipmappedBytes * 4);
     expect(after.mipmappedBytes).toBeLessThanOrEqual(before.mipmappedBytes * 1.1);

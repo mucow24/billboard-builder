@@ -16,6 +16,15 @@ describe('formatSvgExportWarnings', () => {
     );
   });
 
+  it('names a generator whose picture could not be drawn, after the text reasons (B87)', () => {
+    const generator: SvgExportWarning = { kind: 'unrasterizable-generator', itemId: 'g', itemName: 'Vignette' };
+    expect(formatSvgExportWarnings([generator, warning('Headline', 'Arial', 'system-font')])).toBe(
+      "Can't export to SVG. “Headline” (Arial) uses a system font, which cannot be put into an SVG: " +
+        'switch it to a bundled or uploaded font. The picture of “Vignette” could not be drawn: the browser may be ' +
+        'short of memory, so close other tabs and export again. You can still export as PNG.',
+    );
+  });
+
   it('says a font file could not be loaded, and that the next export tries again', () => {
     expect(formatSvgExportWarnings([warning('Headline', 'Acme', 'no-bytes')])).toBe(
       "Can't export to SVG. The font file of “Headline” (Acme) could not be loaded: " +

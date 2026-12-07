@@ -18,8 +18,9 @@ export interface ExportToSvgDeps {
  * Browser entry point: read the outlines of every text's fonts (the only async
  * part) into a synchronous lookup, then run the pure serializer. Which file a
  * text is outlined from is decided by the fonts registered now, as what the
- * canvas draws it with is (`text/fontOutlines`). Returns the SVG plus
- * any unvectorizable-text warnings for the controller's block decision.
+ * canvas draws it with is (`text/fontOutlines`). Returns the SVG plus its
+ * warnings (text it cannot draw as outlines, a generator the browser could
+ * not rasterize) for the controller's block decision.
  */
 export async function exportToSvg(doc: ProjectDocument, deps: ExportToSvgDeps): Promise<SvgExportResult> {
   const fontOutlines = await resolveFontOutlines(doc, collectTextItems(doc));

@@ -84,13 +84,12 @@ function sceneHandle(renderer = pixiLikeRenderer()) {
 function exportOf(handle: ReturnType<typeof createStageHandle>, { screenText = false } = {}) {
   let settled = false;
   const exporting = handle
-    .exportToDataURL({
+    .exportToCanvas({
       x: 0,
       y: 0,
       contentWidth: 10,
       contentHeight: 10,
       pixelRatio: 1,
-      mimeType: 'image/png',
       afterChange: false,
       screenText,
     })
@@ -212,7 +211,6 @@ describe('createStageHandle', () => {
     beforeEach(() => {
       wasActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
       actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
-      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,FILE');
       noteDrawnDocument(editorDocument());
     });
     afterEach(() => {
@@ -223,7 +221,7 @@ describe('createStageHandle', () => {
     it('is no render group, the file drawn from the text the screen shows', async () => {
       const { handle, exportContainer, renderer } = sceneHandle();
 
-      expect(await exportOf(handle, { screenText: true }).exporting).toBe('data:image/png;base64,FILE');
+      expect(await exportOf(handle, { screenText: true }).exporting).toBeInstanceOf(HTMLCanvasElement);
 
       expect(renderer.extract.pixels).toHaveBeenCalledTimes(1);
       expect(exportContainer.isRenderGroup).toBe(false);
@@ -235,7 +233,7 @@ describe('createStageHandle', () => {
       render(createElement(PixiTextContent, { item, zoom: 1, devicePixelRatio: 1.5 }));
       const { handle, exportContainer, renderer } = sceneHandle();
 
-      expect(await exportOf(handle).exporting).toBe('data:image/png;base64,FILE');
+      expect(await exportOf(handle).exporting).toBeInstanceOf(HTMLCanvasElement);
 
       // The put-back draws the container once more, after the file was read.
       expect(renderer.render).toHaveBeenCalledTimes(1);
