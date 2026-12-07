@@ -144,8 +144,6 @@ function RichTextShadow({
 // The outline of faked bold, from the glyphs' contours
 // ---------------------------------------------------------------------------
 
-/** The item as its texts are drawn: where it is and how it is turned play no part (the item view places it). */
-
 /** Whether a layer of a text item is one of its outline's Pixi texts (`buildTextLayers`, `buildRichTextFragments`). */
 const isStrokeLayer = (layer: PixiTextLayer) => layer.key === 'stroke' || layer.key.startsWith('stroke:');
 
