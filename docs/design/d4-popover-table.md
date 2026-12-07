@@ -1,4 +1,6 @@
-# D4: popovers, before and after (decision 18)
+# D4: popovers, before and after
+
+A dated design record: its step, decision and review ids are those of the plan to A, which is in `docs/reviews/` at commit 388f439.
 
 Approved, and built in step D4 (`4703633`, `14919cf`, `892e020`, with the fixes of PR 8's review
 round). The planning session's six answers to the open questions are at the end; where an answer

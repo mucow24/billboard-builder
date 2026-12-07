@@ -6,9 +6,8 @@ import { IDLE_STATE } from './gesture';
 import type { GestureEffect, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
-// The gesture machine's rows for Alt-click selection cycling (E9, ported from
-// the hook test: each title is the old test's, H91 to H98 of the E9 ledger in
-// docs/reviews/progress/pr-13b.md). The old presses had native events.
+// The gesture machine's rows for Alt-click selection cycling (ported from
+// the hook test: each title is the old test's). The old presses had native events.
 
 const ALT: Modifiers = { ...NO_MODIFIERS, alt: true };
 const altPress = { ...LEFT_PRESS, mods: ALT };

@@ -14,7 +14,7 @@ import {
   type WindowPointer,
 } from './windowPointer';
 
-// The window's pointer events as gesture events (4.5, step 6): the pure half
+// The window's pointer events as gesture events: the pure half
 // of the hook's one event source. The hook's wiring of it is
 // useCanvasInteraction.sources.test.tsx.
 

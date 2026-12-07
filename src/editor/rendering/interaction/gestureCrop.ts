@@ -11,8 +11,7 @@ import type { GestureContext, GestureEffect, GestureState, PointerSample, StepRe
 import type { Modifiers } from './modifiers';
 
 /*
- * Crop mode in the gesture machine (docs/reviews/e6-gesture-machine-types.md,
- * sections 2 and 3, E8b): its drags move and end here, and Escape, a commit
+ * Crop mode in the gesture machine: its drags move and end here, and Escape, a commit
  * or the image going away ends crop mode. A crop drag exists only while crop
  * mode does: every event that ends crop mode sets the gesture to idle.
  */

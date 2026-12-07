@@ -11,7 +11,7 @@ import type { GestureEffect, GestureEvent } from './gestureTypes';
 import type { StageHandle } from './stageTypes';
 import { useCanvasInteraction } from './useCanvasInteraction';
 
-// Section 6's wiring tests that no hook test title held (E9): each event
+// Wiring tests that no hook test title held: each event
 // reaches step once, each effect calls its callback, a marquee selects once
 // per change of what it touches, a press sees the selection made before it,
 // and context-changed goes out from the layout effect, and only on a change.

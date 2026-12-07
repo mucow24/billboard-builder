@@ -10,10 +10,10 @@ import type { GestureContext, GestureEvent, GestureState, PointerSample, PressTa
 import { boxFromCorners } from './gestureViewport';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
-// The gesture machine's rows for pan and the zoom box (4.5, commit 1). The
+// The gesture machine's rows for pan and the zoom box. The
 // titles of the 13 pan and Zoom tool tests of
-// stage/viewport/useCanvasViewport.test.tsx are kept, each ported to a row
-// (4.5's ledger in docs/reviews/progress/pr-13b.md); the zoom arithmetic the
+// stage/viewport/useCanvasViewport.test.tsx are kept, each ported to a row;
+// the zoom arithmetic the
 // effects ask for stays the viewport hook's.
 
 const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 240, height: 120 });

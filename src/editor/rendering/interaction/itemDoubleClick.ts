@@ -12,7 +12,7 @@ import { pairDragged } from './slop';
 /**
  * Presses this far apart (ms) or more are two clicks: the one limit of every
  * double-click on the canvas, an item's, crop mode's and a drill into a group
- * from the canvas surface (decision 17, 12-05).
+ * from the canvas surface (decided 12-05).
  */
 export const DOUBLE_CLICK_MS = 400;
 

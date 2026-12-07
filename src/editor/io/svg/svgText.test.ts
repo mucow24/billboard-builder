@@ -26,7 +26,7 @@ describe('text layers exported as glyph outlines', () => {
     { file: 'Modernia.otf', fontSize: 42 },
   ])('writes a path that reads to its end for $file at $fontSize px', async ({ file, fontSize }) => {
     registerTestFont('Bundled', {}, { bytes: loadBundledFontBytes(file) });
-    // Only what the font has: a character it lacks is refused (decision 13).
+    // Only what the font has: a character it lacks is refused.
     const font = opentype.parse(loadBundledFontBytes(file));
     const text = [...PRINTABLE_ASCII].filter((ch) => font.hasChar(ch)).join('');
     const layer = createTextItem({ text, fontFamily: 'Bundled', fontSize });

@@ -234,8 +234,7 @@ export function perfAgreement(runs, tolerance = perfTolerance) {
 export const SHORT_MS = 12;
 
 /**
- * How far a measure of the performance probe may spread across runs (the
- * rule docs/spikes/0.12-text-perf-baseline.md states): 15%, but 25% for a
+ * How far a measure of the performance probe may spread across runs: 15%, but 25% for a
  * time (a path ending in "Ms") under SHORT_MS, which the probe reports as
  * the best of its repeats.
  */

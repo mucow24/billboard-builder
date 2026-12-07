@@ -119,7 +119,7 @@ describe('beginCropDrag', () => {
 });
 
 // Each drag kind against the functions useCropSession composed by hand before
-// E7, upright and turned, with no key, Ctrl and Shift.
+// resolveCropDrag, upright and turned, with no key, Ctrl and Shift.
 describe('resolveCropDrag, against the composition it replaced', () => {
   const keys: Array<[string, Modifiers]> = [['no key', NO_MODIFIERS], ['Ctrl', CTRL], ['Shift', SHIFT]];
   const snapFor = (modifiers: Modifiers, candidates: ReturnType<typeof buildSnapCandidates>) =>
@@ -338,7 +338,7 @@ describe('crop mode around its drags', () => {
     });
   });
 
-  // A possible change from before E7, which compared JSON.stringify of the two
+  // A possible change from before resolveCropDrag: the old code compared JSON.stringify of the two
   // geometries: equal values in another key order then counted as different,
   // and Escape wrote them back: an update that changed no value, for which the
   // reducer records no undo step, but which made the document a new object.

@@ -8,8 +8,7 @@ import { openLayersTab, selectTool } from './support/panels';
 import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointToPage, pointOf, readState } from './support/harness';
 
-// Modifiers take effect at once (approved by Mike 12-04,
-// docs/reviews/progress/gestures.md): Shift, Alt or Ctrl pressed or released
+// Modifiers take effect at once (approved by Mike 12-04): Shift, Alt or Ctrl pressed or released
 // during a drag changes it there and then, with the pointer still. Every
 // gesture here is real mouse and keyboard input from the opened editor.
 

@@ -7,9 +7,8 @@ import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureEffect, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
 
-// The gesture machine's rows for drilling into groups (E9, ported from the
-// hook test: each title is the old test's, H52 to H61 of the E9 ledger in
-// docs/reviews/progress/pr-13b.md). The hook's lastDrilldownSource is the
+// The gesture machine's rows for drilling into groups (ported from the
+// hook test: each title is the old test's). The hook's lastDrilldownSource is the
 // state's drilldownSource; an item's double-click is `item-double-press`,
 // which the scene pairs until 4.5.
 
