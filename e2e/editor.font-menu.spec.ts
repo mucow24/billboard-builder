@@ -496,6 +496,53 @@ test.describe('font menu', () => {
     await expect(menu(page)).toBeVisible();
   });
 
+  // B69: on macOS the list moved one pixel more after a click had opened a
+  // submenu, and the submenu closed under a pointer that was still on its row.
+  test('FL-23 keeps a submenu beside its row while the list moves under a pointer still on the row', async ({ page }) => {
+    await openEditorWithSelectedText(page);
+    await waitForBundledFonts(page);
+    await trigger(page).click();
+
+    // Two weights: a submenu short enough to sit level with its row, not pinned above the window's bottom.
+    const family = allFonts(page).getByRole('option', { name: 'Codystar', exact: true });
+    await family.scrollIntoViewIfNeeded();
+    await family.click();
+    await expect(submenu(page)).toBeVisible();
+    // The submenu is level with its row, where it goes when opened from the row as it is now.
+    const expectPlacedAsIfOpenedNow = async () => {
+      const kept = (await submenu(page).boundingBox())!;
+      expect(Math.abs(kept.y - (await family.boundingBox())!.y)).toBeLessThan(0.5);
+      await page.keyboard.press('Escape');
+      await expect(submenu(page)).toHaveCount(0);
+      await expect(menu(page)).toBeVisible();
+      await family.click();
+      const opened = (await submenu(page).boundingBox())!;
+      expect(Math.abs(kept.x - opened.x)).toBeLessThan(0.5);
+      expect(Math.abs(kept.y - opened.y)).toBeLessThan(0.5);
+    };
+
+    // The list moves a pixel on its own, as Chromium on macOS moved it after
+    // bringing the row into view: the pointer is still on the row.
+    await menu(page).evaluate((element) => {
+      element.scrollTop += 1;
+    });
+    await page.waitForTimeout(300);
+    await expect(submenu(page)).toBeVisible();
+    await expect(family).toHaveAttribute('aria-expanded', 'true');
+    await expectPlacedAsIfOpenedNow();
+
+    // A short turn of the wheel that leaves the row under the pointer: the same.
+    await page.mouse.wheel(0, 4);
+    await page.waitForTimeout(300);
+    await expect(submenu(page)).toBeVisible();
+    await expectPlacedAsIfOpenedNow();
+
+    // Once the row has moved out from under the pointer, the submenu goes
+    // (the wheel test above has the long scroll).
+    await page.mouse.wheel(0, 120);
+    await expect(submenu(page)).toHaveCount(0);
+  });
+
   test('reaches the star, the headers and the import commands from the keyboard', async ({ page }) => {
     await openEditorWithSelectedText(page);
     await waitForBundledFonts(page);

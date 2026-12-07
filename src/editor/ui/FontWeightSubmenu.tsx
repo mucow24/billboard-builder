@@ -12,6 +12,8 @@ interface FontWeightSubmenuProps {
   elementRef: RefObject<HTMLDivElement | null>;
   id: string;
   menuId: string;
+  /** Changes when the submenu is to be placed again beside its row, which moved. */
+  placement: number;
   /** The scrolling list of the menu, whose parent is the menu's own box. */
   scrollerRef: RefObject<HTMLDivElement | null>;
   /** The DOM id of the family's row. */
@@ -36,6 +38,7 @@ export function FontWeightSubmenu({
   elementRef,
   id,
   menuId,
+  placement,
   scrollerRef,
   rowDomId,
   rowTopRef,
@@ -49,7 +52,9 @@ export function FontWeightSubmenu({
   // it is placed by hand: beside its family's row, to the left of the menu, and
   // inside the window. This runs before the browser paints, and writes the
   // place straight onto the element: nothing is drawn twice. The menu's own
-  // scrolling does not move it: the submenu closes when its row scrolls away.
+  // scrolling does not move it: the submenu closes when its row scrolls away
+  // from the pointer, and is placed again (`placement`) when its row moved
+  // but is still under the pointer.
   function placeSubmenu(submenu: HTMLElement) {
     const row = document.getElementById(rowDomId);
     const scroller = scrollerRef.current;
@@ -73,7 +78,7 @@ export function FontWeightSubmenu({
   }
 
   return (
-    <PopoverPortal panelRef={elementRef} place={placeSubmenu} placeKey={rowDomId} scrollsWithin={[scrollerRef]}>
+    <PopoverPortal panelRef={elementRef} place={placeSubmenu} placeKey={`${rowDomId} ${placement}`} scrollsWithin={[scrollerRef]}>
       <div
         id={id}
         ref={elementRef}

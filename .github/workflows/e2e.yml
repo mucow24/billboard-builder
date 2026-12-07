@@ -1,6 +1,6 @@
 # The browser tests on GitHub's Windows runners, drawn by Windows' software
-# renderer (the runners have no GPU). Not a required check: `preflight`, the
-# local gate, is. See "E2E on GitHub" in CLAUDE.md.
+# renderer (the runners have no GPU). Its last job, `e2e`, is a required check
+# on main, beside `quality` and `preflight`. See "E2E on GitHub" in CLAUDE.md.
 #
 # One worker a runner, in 16 jobs: with more workers a runner the software
 # renderer has too few cores, and tests time out.
