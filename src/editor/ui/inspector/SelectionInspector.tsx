@@ -5,6 +5,7 @@ import { DEFAULT_GROUP_NAME } from '../../document/sceneGraph';
 import { selectGroupChildren } from '../../state/commands';
 import { useEditorStore } from '../../state/store';
 import { useSelection } from '../editorHooks';
+import { ArrangeRow } from './ArrangeRow';
 import { FieldRenderer } from './FieldRenderer';
 import { LockIcon } from './icons';
 import { resolveSections } from './fields/resolveSections';
@@ -111,6 +112,7 @@ export function SelectionInspector() {
             title={selectedGroup.name}
           />
         </div>
+        <ArrangeRow />
         <SectionBlock title="Group">
           <NumberInput
             label="Group Opacity"
@@ -177,6 +179,7 @@ export function SelectionInspector() {
           />
         </div>
       ) : null}
+      <ArrangeRow />
 
       {sections.length === 0 && isMultiSelection ? (
         <section className="empty-panel-inner">
