@@ -48,18 +48,16 @@ exactly.
    number,title,url,state,isDraft,headRefName,headRefOid,author,body`. Stop and
    say so if there is none, or it is closed or a draft.
 2. Check that the local branch is pushed and its HEAD equals `headRefOid`.
-3. Check the three required checks on the head commit: `quality` (GitHub
-   CI), `e2e` (the last job of GitHub's `E2E` workflow, the browser tests
-   on GitHub's runners) and `preflight` (the commit status `npm run
-   preflight` posts after a full local run). Read them with `gh pr view
-   <number> --json headRefOid,statusCheckRollup`: all three must be there
-   for `headRefOid`, `quality` and `e2e` with conclusion `SUCCESS` and
-   `preflight` with state `SUCCESS`.
-   (`gh api repos/{owner}/{repo}/commits/<headRefOid>/status` shows
-   `preflight` alone.) If one failed, is still running or pending, or is
-   missing, say so and stop. A review starts from all three green. A
-   branch with no `e2e` check is from before the workflow was on main and
-   needs main merged in.
+3. Check the two required checks on the head commit, both run by GitHub
+   on every push: `quality` (GitHub CI) and `e2e` (the last job of
+   GitHub's `E2E` workflow, the browser tests on GitHub's runners). Read
+   them with `gh pr view <number> --json headRefOid,statusCheckRollup`.
+   If one has failed, say so and stop. One that is still running does not
+   hold the review back: say so and go on, since the merge waits for both
+   (step 4). The `e2e` job itself is listed only once its 16 `shard` jobs
+   have ended; a branch with no `E2E` jobs at all is from before the
+   workflow was on main and needs main merged in. Nothing is run on this
+   machine for a review: no `npm run preflight`, no browser suite.
 4. The PR description must open with a `## Problem` section: one or two
    sentences stating the problem, with no mention of the solution. The
    reviewer reads it before anything else to judge whether the change is
@@ -126,10 +124,10 @@ Then:
      decline it with your reason. Apply a `[suggestion]` when it is a clear
      and cheap improvement; otherwise decline it in a line.
   2. Keep the fixes to the findings. Do not widen the PR.
-  3. Commit and push. Never force-push. Then run `npm run preflight` on the
-     pushed head and wait for it to pass; it posts `preflight` on that
-     commit. If it fails, fix, push and run it again. Post the response
-     only once it has passed.
+  3. Commit and push. Never force-push. GitHub runs `quality` and `e2e`
+     on the pushed head; do not wait for them, and run no gate here. Run
+     locally what the fix itself calls for (the tests you changed, lint,
+     the typecheck), then post the response.
   4. Post the response with `gh pr comment <number> --body-file <file>`:
 
      ```
@@ -170,8 +168,9 @@ failed.
   `tsconfig*.json`, `e2e/tsconfig.json`, `knip.json`, `playwright.config.ts`,
   `vite.config.ts` and `.gitattributes`. (The reviewer escalates these
   itself; this is the second check.)
-- `preflight` is green on that SHA (read it as in step 1.3), CI has not
-  failed on it, and GitHub reports no merge conflict.
+- Neither `quality` nor `e2e` has failed on that SHA (read them as in
+  step 1.3; one still running is fine), and GitHub reports no merge
+  conflict.
 - The branch is up to date with main: `gh pr view <number> --json
   mergeStateStatus` does not say `BEHIND`. Main requires branches to be
   up to date, and an auto-merge on a branch behind main waits forever
@@ -183,10 +182,9 @@ Then merge with the approved SHA pinned:
 gh pr merge <number> --squash --auto --match-head-commit <approved sha>
 ```
 
-Main requires the `quality`, `e2e` and `preflight` checks and a branch
-that is up to date, so GitHub does the waiting: with all three already
-green this merges at once; with CI still running it merges when `quality`
-and `e2e` have passed. Do not wait for or poll CI yourself. The app does not
+Main requires the `quality` and `e2e` checks and a branch that is up to
+date, so GitHub does the waiting: with both already green this merges at
+once; with one still running it merges when both have passed. Do not wait for or poll CI yourself. The app does not
 wake a session when CI goes green, only when it fails.
 
 Check `gh pr view <number> --json state`:
@@ -207,8 +205,8 @@ whether to re-review or merge; the answer is always to re-review.
 1. Turn auto-merge off if it is on: `gh pr merge <number> --disable-auto`.
 2. Make the change if it is not made yet. Bring main in with a merge, never
    a rebase, and never force-push. Keep it to what is needed.
-3. Push, then run `npm run preflight` on the pushed head and wait for it
-   to pass (if it fails, fix, push and run it again). Only then post:
+3. Push. GitHub runs `quality` and `e2e` on the new head; do not wait for
+   them, and run no gate here. Then post:
 
    ```
    ## 🤖 Author: head moved

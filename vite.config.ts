@@ -108,7 +108,7 @@ export default defineConfig(({ mode }) => ({
         'src/test/**',
         'src/**/*.test.{ts,tsx}',
         // Rendering files whose bodies run only on a GPU, named one by one
-        // (no globs): only the local gate's e2e exercises them.
+        // (no globs): only e2e exercises them.
         // A shader filter: its body is the shader and Pixi's filter setup.
         'src/editor/rendering/stage/filters/focusVeilFilter.ts',
         // Reads pixels back from the WebGL renderer (its unpremultiply step is unit-tested).
