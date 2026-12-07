@@ -309,8 +309,15 @@ function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback
       const color = typeof value === 'string' ? cssColorToHex(value) : null;
       return color ?? wrongType();
     }
-    case 'optionalNumber':
-      return value === null || isFiniteNumber(value) ? value : wrongType();
+    case 'optionalNumber': {
+      if (value === null) return value;
+      if (!isFiniteNumber(value)) return wrongType();
+      // 0 is how the inspector shows and writes "none" (B86), and nothing
+      // below it can be typed there: a file's 0 or less is none as well.
+      if (value > 0) return value;
+      note(`generatorParams.${field.key}`);
+      return null;
+    }
     case 'range': {
       if (!isFiniteNumber(value)) return wrongType();
       const rounded = field.integer ? Math.round(value) : value;
