@@ -33,8 +33,7 @@ export const layerTable = {
 };
 
 // Imports that break the table today: for each directory, the exact files
-// (relative to src/editor) it still imports against the table. Each names the
-// step of docs/reviews/plan-to-a-2026-12-03.md that removes it. The lists may
+// (relative to src/editor) it still imports against the table. The lists may
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
 export const layerDebt = {};
@@ -167,16 +166,14 @@ export const sizeLimits = [
 ];
 
 // Files over their limit today, relative to the repository root, each with its
-// counted size and the step of docs/reviews/plan-to-a-2026-12-03.md that
-// splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
+// counted size. The list may only shrink: src/test/lintGuards.test.ts
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
 export const sizeDebt = [];
 
 // The directories where no parameter, destructured field or member is
-// optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4 (the whole overlays
-// folder since PR 13b's 5.3, which found hoverOutline.ts and
+// optional or defaulted, each from the step that created or rewrote it:
+// geometry and the stage's overlays from E4 (the whole overlays folder since PR 13b's 5.3, which found hoverOutline.ts and
 // overlayGeometry.ts already compliant, D6); the
 // whole of interaction/, tests included, from PR 13b's 5.1 (the gesture
 // machine's files from the commits that created them, E6 to 4.5); and the
@@ -261,10 +258,6 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'tmp',
-      // Spike records, frozen as they were measured: in no tsconfig, not checked.
-      'docs/spikes/**',
-      // The A6 proof's plug-in, kept with its superseded record (the text rasteriser is gone).
-      'docs/reviews/a6-proof/**',
     ],
   },
   {

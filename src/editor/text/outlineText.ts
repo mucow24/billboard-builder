@@ -173,7 +173,7 @@ interface DrawnFragment {
 
 /**
  * What of a text the export cannot draw as the canvas does, and the family it
- * is in (decision 13 of the plan: refuse rather than export it wrongly):
+ * is in (refused rather than exported wrongly):
  * right-to-left text; text that a font chaining its glyphs would draw with
  * other glyphs, or move (`OutlineFont.chainsText`); or a character that
  * neither the text's font nor the emoji fallback has a glyph for, which the

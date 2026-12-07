@@ -127,7 +127,7 @@ describe('opening a normal file', () => {
   });
 });
 
-// Item identity (step B5 of the plan to A): what the normalizer has already
+// Item identity: what the normalizer has already
 // made normal it returns as itself, so an edit to one item leaves every other
 // item the same object, and nothing keyed on an item draws it again.
 describe('the document corpus, once open', () => {

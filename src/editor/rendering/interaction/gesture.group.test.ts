@@ -13,9 +13,8 @@ import { getSelectionFrameForRotation, getSelectionRenderBounds } from './select
 import type { ResizeHandle } from '../../geometry/handles';
 
 // The gesture machine's rows for a multi-selection: its frame through a
-// rotation, an undo and a reselection, and its drags and resizes (E9, ported
-// from the hook test: each title is the old test's, H12 to H17, H19 and H70
-// to H73 of the E9 ledger in docs/reviews/progress/pr-13b.md). The hook's
+// rotation, an undo and a reselection, and its drags and resizes (ported
+// from the hook test: each title is the old test's). The hook's
 // renderedSelectionFrame and renderedGroupBounds are read through the same
 // pure function, drawnOf. A `{ ctx }` entry is the store writing the commit
 // (or an undo) and the editor rendering again.

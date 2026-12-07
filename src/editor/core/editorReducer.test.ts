@@ -1023,7 +1023,7 @@ describe('font references of the families text is set in', () => {
   });
 });
 
-// Item identity (step B5 of the plan to A): a command leaves every item it
+// Item identity: a command leaves every item it
 // does not change the same object, so nothing keyed on an item draws it again.
 describe('editor reducer item identity', () => {
   function loadedState(): EditorState {

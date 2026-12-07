@@ -30,8 +30,7 @@ import { DOUBLE_CLICK_MAX_POINTER_DELTA, DOUBLE_CLICK_MS, pairPress, type ItemPr
 import { getItemAABB } from './selectionGeometry';
 
 /*
- * The press decisions of the gesture machine (docs/reviews/e6-gesture-machine-types.md,
- * E8c): what a press on the canvas, an item, a handle or crop mode's frame
+ * The press decisions of the gesture machine: what a press on the canvas, an item, a handle or crop mode's frame
  * starts, and what an item's double-click does. Each is today's press handler
  * of useCanvasInteraction.ts transliterated, its checks in the order
  * they were made (lock, generator, covered selection, shift, crop). Every hit

@@ -15,7 +15,7 @@ import { openLayersTab, selectTool } from './support/panels';
 import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointToPage, pointOf, readState } from './support/harness';
 
-// Escape cancels any drag (approved by Mike 12-04, docs/reviews/progress/gestures.md):
+// Escape cancels any drag (approved by Mike 12-04):
 // everything goes back as it was before the press, with no undo step, and
 // the button still held does nothing more. Every gesture here is real mouse
 // and keyboard input; each test starts from the opened editor.

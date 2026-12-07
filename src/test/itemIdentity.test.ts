@@ -19,7 +19,7 @@ import { buildRenderableCanvasItems, type RenderableCanvasItem } from '../editor
 import { getSelectionRenderBounds } from '../editor/rendering/interaction/selectionGeometry';
 import { makeSvgDeps } from './svgExportFakes';
 
-// The proof of step B5 of the plan to A. An edit now leaves every item it did
+// Item identity. An edit now leaves every item it did
 // not change the same object, and the stage gives such an item its last
 // renderable again. Skipping by identity fails as stale output after an edit,
 // which a freshly loaded file cannot show: so this scripts edits (a fill

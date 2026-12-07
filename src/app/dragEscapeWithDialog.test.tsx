@@ -13,7 +13,7 @@ import { useEditorStore } from '../editor/state/store';
 import { BrokenImagesDialog } from '../editor/ui/BrokenImagesDialog';
 
 // Escape cancels any drag, with a modal dialog that opens by itself during
-// the drag (docs/reviews/progress/gestures.md). The broken images dialog
+// the drag (Mike's rule, 12-04). The broken images dialog
 // opens in place of an export the user asked for, once the export has looked
 // at the images, so it can come up while a drag runs. No browser test can
 // open it mid-drag on cue, so this row mounts the two real listeners

@@ -238,7 +238,7 @@ cells.at(-1).room = 8;
 // reaches past the advance depends on the font, so each family has a class
 // of its own and the diff reports a limit for each. Barlow moves by up to
 // 2 px, Instrument Serif italic by up to about 9 px and the Arizonia script
-// by up to about 37 px at 48 px (docs/spikes/a5-diff-tables.md).
+// by up to about 37 px at 48 px.
 const alignProbes = [
   ["tagged-align-barlow-italic", "tagged-align-barlow", { text: `<color=${RED}>fff</color> yfff`, fontStyle: "italic" }],
   ["tagged-align-barlow-pangram", "tagged-align-barlow", { text: `The <color=${RED}>quick brown</color> fox jumps over the <b>lazy</b> dog` }],

@@ -26,7 +26,7 @@ type FontUnitOutline = readonly { type: string; values: number[] }[];
  * the browsers do (B17), and reads every glyph's bearing (opentype.js 2.0.0 did
  * not: issue 546). Measured before the switch, over every glyph of the 209
  * bundled files, its contours were opentype.js's but for float rounding of at
- * most 6.1e-5 font units (docs/reviews/a11-contour-equality.md).
+ * most 6.1e-5 font units.
  *
  * HarfBuzz gets the file once, here, and keeps it for as long as the parsed font
  * is kept: its memory does not shrink, so callers must not parse a file per

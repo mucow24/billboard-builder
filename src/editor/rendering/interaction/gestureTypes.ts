@@ -10,9 +10,8 @@ import type { Modifiers } from './modifiers';
 import type { InteractionDerivedState } from './useInteractionDerivedState';
 
 /*
- * The gesture machine's types (docs/reviews/e6-gesture-machine-types.md,
- * section 1). Each later step of the plan to A adds its part: E8b crop mode,
- * context changes and the frame refit, E8c the press, 4.5 pan and the zoom box.
+ * The gesture machine's types: crop mode, context changes and the frame
+ * refit, the press, pan and the zoom box.
  */
 
 /** Where and when a pointer event happened: the place as the listener reads it, the time the event's own. */

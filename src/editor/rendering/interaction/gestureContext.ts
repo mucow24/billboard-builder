@@ -7,7 +7,7 @@ import { zoomBoxFollowsTool } from './gestureViewport';
 import { nextOwnedSelectionFrame } from './selectionFrame';
 
 /*
- * context-changed (docs/reviews/e6-gesture-machine-types.md, section 2): the
+ * context-changed: the
  * rules that follow the editor as it changes under the machine. Each compares
  * a value of the context with what the state recorded, by identity, and runs
  * only when they differ; when no rule runs the state object is returned as it

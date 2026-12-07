@@ -10,8 +10,7 @@ import type { GestureContext, GestureEffect, PressTarget } from './gestureTypes'
 import { NO_MODIFIERS } from './modifiers';
 
 // The gesture machine's rows for a press on blank canvas and the marquee
-// (E9, ported from the hook test: each title is the old test's, H4, H25 to
-// H27, H29 to H32 and H76 of the E9 ledger in docs/reviews/progress/pr-13b.md).
+// (ported from the hook test: each title is the old test's).
 // play applies each select-exactly to the context, so a move that touches
 // what is already selected lists no effect: one onSelectNodes per change.
 
