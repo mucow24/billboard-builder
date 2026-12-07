@@ -261,19 +261,6 @@ export function toViewportPoint(point: Point, zoom: number, pan: Point): Point {
   };
 }
 
-export function toViewportRect(
-  rect: { x: number; y: number; width: number; height: number },
-  zoom: number,
-  pan: Point,
-) {
-  return {
-    left: pan.x + rect.x * zoom,
-    top: pan.y + rect.y * zoom,
-    width: rect.width * zoom,
-    height: rect.height * zoom,
-  };
-}
-
 export function toOverlayStyle(rect: {
   left: number;
   top: number;

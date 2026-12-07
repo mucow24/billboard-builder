@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { visibleShadowOf } from '../../../color/shadowPaint';
 import { Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent, Filter } from 'pixi.js';
 
@@ -13,7 +14,6 @@ import {
   applyShadowSettings,
   blurSettings,
   shadowSettings,
-  visibleShadowPaint,
 } from './itemFilterSettings';
 import { PixiTextContent } from './PixiTextContent';
 import { CombinedTextLayers } from './CombinedTextLayers';
@@ -146,7 +146,7 @@ export const PixiItemView = memo(function PixiItemView({
       );
     }
     const shadow = item.kind === 'text' ? undefined : item.shadow;
-    const paint = visibleShadowPaint(shadow);
+    const paint = visibleShadowOf(shadow);
     if (shadow && paint) {
       const shadowFilter = new DownsampledDropShadowFilter({ color: paint.color, alpha: paint.alpha, quality: 8 });
       filters.push(

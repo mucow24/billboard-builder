@@ -39,7 +39,6 @@ export function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom
     scene: deriveScene(document, selectedNodeIds),
     viewport: { zoom, pan: { x: 0, y: 0 }, size: { width: 1280, height: 720 } },
     spaceHeld: false,
-    altHeld: false,
   };
 }
 

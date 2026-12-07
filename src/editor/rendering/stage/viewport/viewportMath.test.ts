@@ -16,7 +16,6 @@ import {
   toCanvasPointer,
   toOverlayStyle,
   toViewportPoint,
-  toViewportRect,
 } from './viewportMath';
 
 describe('viewportMath', () => {
@@ -162,19 +161,9 @@ describe('viewportMath', () => {
     });
   });
 
-  it('converts rects to viewport space and overlay styles', () => {
-    const rect = toViewportRect(
-      { x: 10, y: 20, width: 30, height: 40 },
-      2,
-      { x: 100, y: 200 },
-    );
+  it('converts a viewport rect to overlay styles', () => {
+    const rect = { left: 120, top: 240, width: 60, height: 80 };
 
-    expect(rect).toEqual({
-      left: 120,
-      top: 240,
-      width: 60,
-      height: 80,
-    });
     expect(toOverlayStyle(rect)).toEqual({
       left: '120px',
       top: '240px',

@@ -253,8 +253,6 @@ export interface GestureContext {
   viewport: { zoom: number; pan: Point; size: { width: number; height: number } };
   /** Space is held: a press pans unless a session is under way. */
   spaceHeld: boolean;
-  /** Alt is held, with no pointer event: the Zoom tool's cursor reads it. */
-  altHeld: boolean;
 }
 
 export interface StepResult {

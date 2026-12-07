@@ -36,8 +36,6 @@ export interface CanvasInteractionParams {
   vertexSelection: PolygonVertexSelection | null;
   /** Space is held: a press pans unless a session is under way. */
   spaceHeld: boolean;
-  /** Alt is held, from the keys: the Zoom tool's cursor. */
-  altHeld: boolean;
   /** The viewport as drawn: its zoom, its pan and its size, which a zoom box stays inside. */
   viewport: GestureContext['viewport'];
   /** The pan as set, a wheel's included, before the render that draws it: where a pan starts. */
@@ -79,7 +77,6 @@ export function useCanvasInteraction({
   selectedNodeIds,
   vertexSelection,
   spaceHeld,
-  altHeld,
   viewport,
   readPan,
   stageRef,
@@ -110,7 +107,7 @@ export function useCanvasInteraction({
   const { zoom, pan, size } = viewport;
   useLayoutEffect(() => {
     inputsRef.current = {
-      ctx: { tool, document, documentId, selectedNodeIds, vertexSelection, scene, viewport: { zoom, pan, size }, spaceHeld, altHeld },
+      ctx: { tool, document, documentId, selectedNodeIds, vertexSelection, scene, viewport: { zoom, pan, size }, spaceHeld },
       run,
     };
   });

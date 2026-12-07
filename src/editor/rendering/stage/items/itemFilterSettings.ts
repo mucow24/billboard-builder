@@ -1,5 +1,4 @@
 import type { CanvasShadow } from '../../../document/documentTypes';
-import { shadowPaintOf } from '../../../color/shadowPaint';
 import { clampRasterResolution } from '../../../geometry/rasterCaps';
 import { gaussianBlurResolution } from '../filters/blurDownsampling';
 import type { FilterTarget } from '../filters/zoomScaledFilters';
@@ -70,19 +69,6 @@ export function applyBlurSettings(
   filter.padding = settings.padding;
   filter.resolution = settings.resolution;
   filter.clipToViewport = settings.clipToViewport;
-}
-
-/**
- * The colour and alpha a shape's drop shadow is drawn with, or null where it
- * shows nothing: no blur and no offset, or no alpha. The filter draws with
- * `alpha` and the colour's red, green and blue alone: the colour's own alpha
- * goes into `alpha` (`shadowPaintOf`).
- */
-export function visibleShadowPaint(shadow: CanvasShadow | undefined): { color: string; alpha: number } | null {
-  if (!shadow) return null;
-  const paint = shadowPaintOf(shadow);
-  const reaches = shadow.blur > 0 || shadow.offsetX !== 0 || shadow.offsetY !== 0;
-  return reaches && paint.alpha > 0 ? paint : null;
 }
 
 export interface ShadowSettings {

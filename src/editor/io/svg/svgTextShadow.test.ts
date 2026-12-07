@@ -91,4 +91,9 @@ describe('the drop shadow of text', () => {
     expect(filters(svg)).toEqual([]);
     expect(svg).not.toContain('#000000');
   });
+
+  it('is left out where the shadow colour is fully transparent (B93)', () => {
+    const svg = exportText({ fill: '#ff000080', secondaryFill: '#ff000080', shadow: { ...SHADOW, color: '#00000000' } });
+    expect(filters(svg)).toEqual([]);
+  });
 });

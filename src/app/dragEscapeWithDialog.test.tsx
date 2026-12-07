@@ -49,7 +49,6 @@ function DragAndDialog({ interactionRef }: { interactionRef: { current: CanvasIn
     selectedNodeIds,
     vertexSelection: null,
     spaceHeld: false,
-    altHeld: false,
     viewport: PLAIN_VIEWPORT,
     readPan: readPlainPan,
     stageRef,
