@@ -14,6 +14,7 @@ import {
 import type { CanvasNode } from './editor/document/documentTypes';
 import { createGroupNode, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import { defaultFavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
+import { failStorage } from './test/fakeIndexedDb';
 import { useEditorStore } from './editor/state/store';
 import { makeClipboardData } from './test/clipboard';
 import { leafItems, renderApp, setUpAppTests, startWith, topLevelIds } from './test/renderApp';
@@ -362,7 +363,7 @@ describe('App favorites', () => {
 
   it('says why, and not that it was added, when the favorite cannot be stored', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(defaultFavoriteLibraryService, 'save').mockRejectedValue(new Error('quota nope'));
+    const storage = failStorage('put', { key: 'favorite:', error: new Error('quota nope') });
     const { user } = await renderApp();
     startWith([rectangle('starred')], ['starred']);
 
@@ -370,7 +371,7 @@ describe('App favorites', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save favorite: quota nope');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    vi.mocked(defaultFavoriteLibraryService.save).mockRestore();
+    storage.mockRestore();
     expect((await defaultFavoriteLibraryService.load()).favorites).toEqual([]);
   });
 
@@ -432,7 +433,9 @@ describe('App favorites', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { user } = await renderApp();
     const favorite = await starRectangle(user);
-    const save = vi.spyOn(defaultFavoriteLibraryService, 'save').mockRejectedValue(new Error('quota nope'));
+    // A delete removes the favorite's record; a rename or recolour writes it.
+    const writes = failStorage('put', { key: 'favorite:', error: new Error('quota nope') });
+    const deletes = failStorage('delete', { key: 'favorite:', error: new Error('quota nope') });
 
     await user.click(screen.getByRole('button', { name: `Delete favorite ${favorite.name}` }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete favorite: quota nope');
@@ -448,7 +451,8 @@ describe('App favorites', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to update favorite color: quota nope'),
     );
 
-    save.mockRestore();
+    writes.mockRestore();
+    deletes.mockRestore();
     expect(screen.getByRole('button', { name: `Insert ${favorite.name}` })).toBeInTheDocument();
     expect((await defaultFavoriteLibraryService.load()).favorites).toEqual([favorite]);
   });

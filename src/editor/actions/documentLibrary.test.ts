@@ -25,8 +25,15 @@ import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenc
 import { defaultDocumentLibraryService } from '../persistence/documentLibraryService';
 import { useEditorStore } from '../state/store';
 import { makeFileList } from '../../test/clipboard';
-import { clearDocumentLibrary } from '../../test/documentLibrary';
+import {
+  clearDocumentLibrary,
+  LIBRARY_DOCUMENT,
+  LIBRARY_ENTRY,
+  LIBRARY_PREVIEW,
+  removeStoredDocumentOnly,
+} from '../../test/documentLibrary';
 import { resetEditorStore } from '../../test/editorStore';
+import { failStorage } from '../../test/fakeIndexedDb';
 
 const { mockDownloadProject, mockReadProjectFile } = vi.hoisted(() => ({
   mockDownloadProject: vi.fn(),
@@ -259,7 +266,7 @@ describe('documentLibrary', () => {
       const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
-      vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
+      failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('disk full') });
 
       expect(await save(result)).toBe(false);
 
@@ -289,7 +296,7 @@ describe('documentLibrary', () => {
       it('asks once, after the first save that worked', async () => {
         const { result } = libraryHarness();
         addRectangle('first');
-        vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
+        failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('disk full') });
 
         expect(await save(result)).toBe(false);
         expect(persist).not.toHaveBeenCalled();
@@ -590,7 +597,7 @@ describe('documentLibrary', () => {
       const { result } = libraryHarness();
       addRectangle('first');
       const openId = result.current.state.documentId;
-      vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
+      failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('disk full') });
 
       let started = true;
       await act(async () => {
@@ -752,7 +759,7 @@ describe('documentLibrary', () => {
     it('can still be left by discarding after a save has failed', async () => {
       const { result } = libraryHarness();
       addRectangle('first');
-      vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValue(new Error('disk full'));
+      failStorage('put', { key: LIBRARY_DOCUMENT, error: new Error('disk full') });
 
       let started = true;
       await act(async () => {
@@ -820,7 +827,7 @@ describe('documentLibrary', () => {
       const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
-      vi.spyOn(defaultDocumentLibraryService, 'loadPreviews').mockRejectedValueOnce(new Error('gone'));
+      failStorage('getAll', { key: LIBRARY_PREVIEW, times: 1, error: new Error('gone') });
 
       await act(async () => {
         await result.current.actions.loadLibraryPreviews();
@@ -1010,7 +1017,8 @@ describe('documentLibrary', () => {
       const { result } = libraryHarness();
       const { firstId } = await createTwoDocuments(result);
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      vi.spyOn(defaultDocumentLibraryService, 'updateEntry').mockRejectedValue(new Error('full'));
+      // Writing the entry first checks, in its transaction, that the document is there.
+      failStorage('getKey', { key: LIBRARY_DOCUMENT, error: new Error('full') });
 
       let opened = false;
       await act(async () => {
@@ -1059,7 +1067,7 @@ describe('documentLibrary', () => {
       const { result } = libraryHarness();
       const { firstId } = await createTwoDocuments(result);
       // Its entry is still stored, but the document behind it is not.
-      vi.spyOn(defaultDocumentLibraryService, 'loadDocument').mockResolvedValueOnce(null);
+      await removeStoredDocumentOnly(firstId);
 
       let opened = true;
       await act(async () => {
@@ -1077,7 +1085,7 @@ describe('documentLibrary', () => {
     it('stays on the open document when the other one cannot be read', async () => {
       const { result } = libraryHarness();
       const { firstId } = await createTwoDocuments(result);
-      vi.spyOn(defaultDocumentLibraryService, 'loadDocument').mockRejectedValueOnce(new Error('corrupt'));
+      failStorage('get', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('corrupt') });
 
       let opened = true;
       await act(async () => {
@@ -1204,7 +1212,7 @@ describe('documentLibrary', () => {
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
-      vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('full'));
+      failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('full') });
 
       expect(await duplicate(result, result.current.state.documentId)).toBe(false);
 
@@ -1350,7 +1358,7 @@ describe('documentLibrary', () => {
       addRectangle('first');
       await save(result);
       const originalId = result.current.state.documentId;
-      vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('full'));
+      failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('full') });
 
       expect(await makeCopy(result)).toBe(false);
 
@@ -1403,7 +1411,7 @@ describe('documentLibrary', () => {
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
-      vi.spyOn(defaultDocumentLibraryService, 'remove').mockRejectedValueOnce(new Error('locked'));
+      failStorage('delete', { key: LIBRARY_ENTRY, times: 1, error: new Error('locked') });
 
       await act(async () => {
         await result.current.actions.deleteLibraryDocument(result.current.state.documentId);

@@ -92,7 +92,7 @@ test.describe('viewport tools over selection handles', () => {
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(during.sessionKind ?? null).toBeNull();
     const afterResizeHandle = await readState(page);
-    await expectPannedBy(page, before, afterResizeHandle,{ x: 300, y: 150 }, { x: 420, y: 230 });
+    await expectPannedBy(page, before, afterResizeHandle, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(await rectangleWidth(page)).toBe(200);
 
     // The rotater sits 50 screen px above the top edge's middle.
@@ -101,7 +101,7 @@ test.describe('viewport tools over selection handles', () => {
     const duringRotate = await mouseDrag(page, rotater, { x: rotater.x + 120, y: rotater.y + 60 });
     expect(duringRotate.sessionKind ?? null).toBeNull();
     const afterRotater = await readState(page);
-    expect(afterRotater.viewport.panX).toBeGreaterThan(afterResizeHandle.viewport.panX + 20);
+    await expectPannedBy(page, afterResizeHandle, afterRotater, rotater, { x: rotater.x + 120, y: rotater.y + 60 });
     expect(afterRotater.selectedItems?.find((item) => item.id === 'r1')?.rotation).toBe(0);
   });
 
@@ -179,7 +179,7 @@ test.describe('viewport tools over selection handles', () => {
     for (let i = 0; i < 5; i += 1) await spaceDown(true);
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
     const after = await readState(page);
-    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expectPannedBy(page, before, after, { x: 600, y: 600 }, { x: 720, y: 680 });
     await expect(showButton).toBeVisible();
   });
 
@@ -209,7 +209,7 @@ test.describe('viewport tools over selection handles', () => {
     await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
     await page.keyboard.up('Space');
     const after = await readState(page);
-    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expectPannedBy(page, before, after, { x: 600, y: 600 }, { x: 720, y: 680 });
     expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
 
     // Once the keyboard brings focus back to the row's select button, Space is the button's again.
@@ -227,7 +227,7 @@ test.describe('viewport tools over selection handles', () => {
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 }, 'middle');
     expect(during.sessionKind ?? null).toBeNull();
     const after = await readState(page);
-    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expectPannedBy(page, before, after, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(await rectangleWidth(page)).toBe(200);
   });
 
@@ -254,7 +254,7 @@ test.describe('viewport tools over selection handles', () => {
     const during = await mouseDrag(page, { x: 600, y: 150 }, { x: 700, y: 220 });
     expect(during.sessionKind ?? null).toBeNull();
     const after = await readState(page);
-    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expectPannedBy(page, before, after, { x: 600, y: 150 }, { x: 700, y: 220 });
     expect(after.selectedItems?.map((item) => item.width)).toEqual([200, 200]);
   });
 });

@@ -118,6 +118,17 @@ const persistenceMockBan = {
   selector: mockedModule('/(^|\\/)persistence\\//'),
   message: 'Do not mock the persistence modules: test storage on fake-indexeddb (src/test/fakeIndexedDb.ts).',
 };
+// A persistence service is not stubbed either (B66): a spy on one that
+// answers for it (mockResolvedValue, mockRejectedValue, mockReturnValue) tests
+// the caller against a service that does not run. A failure goes in under it,
+// at the fake IndexedDB (failStorage in src/test/fakeIndexedDb.ts), and a
+// result is stored for real. A spy that watches, or holds a call and then
+// makes it, is not reported. Caught by the name of what is spied on.
+const persistenceStubBan = {
+  selector:
+    "CallExpression[callee.property.name=/^mock(Resolved|Rejected|Return)Value(Once)?$/][callee.object.callee.object.name='vi'][callee.object.callee.property.name='spyOn'][callee.object.arguments.0.name=/(Service|[sS]tore)$/]",
+  message: 'Do not stub a persistence service: fail the fake IndexedDB under it (failStorage), or store what it should read.',
+};
 const testHygieneSyntax = [
   {
     selector: "CallExpression[callee.property.name='only']",
@@ -130,6 +141,7 @@ const testHygieneSyntax = [
   },
   pixiMockBan,
   persistenceMockBan,
+  persistenceStubBan,
 ];
 
 // The files that may mock Pixi, relative to the repository root, each faking

@@ -195,11 +195,12 @@ test.describe('editor transforms', () => {
     await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
     // Mostly to the right, a little down: Shift keeps the drag horizontal.
-    await dragItemTo(page, 'axis-rect', 240 + 300, 200 + 60, { shiftKey: true });
+    // With Ctrl, so nothing snaps.
+    await dragItemTo(page, 'axis-rect', 240 + 300, 200 + 60, { shiftKey: true, ctrlKey: true });
 
     const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
     const moved = saved.find((item) => item.id === 'axis-rect');
-    expect(Number(moved?.x)).toBeGreaterThan(140 + 200);
+    expect(Number(moved?.x)).toBe(140 + 300);
     expect(Number(moved?.y)).toBe(140);
     // The Shift press on the selected item did not take it out of the selection.
     expect((await readState(page)).selectedNodeIds).toEqual(['axis-rect']);
@@ -229,37 +230,33 @@ test.describe('editor transforms', () => {
     expect(hasLineHandles(state)).toBe(true);
 
     // The line is too short on screen here to show the "+" that splits it, so
-    // dragging it by its middle still moves it.
-    await dragItemTo(page, 'transform-line', 360, 620);
+    // dragging it by its middle still moves it: from (260, 540) by (100, 80),
+    // with Ctrl so nothing snaps.
+    await dragItemTo(page, 'transform-line', 360, 620, { ctrlKey: true });
 
     let savedProject = await saveAndReadProject(page);
     let savedLine = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
       (item) => item.id === 'transform-line'
     );
-    expect(savedLineEnds(savedLine).startX).toBeGreaterThan(200);
-    expect(savedLineEnds(savedLine).startY).toBeGreaterThan(580);
-    expect(savedLineEnds(savedLine).endX).toBeGreaterThan(440);
-    expect(savedLineEnds(savedLine).endY).toBeGreaterThan(620);
+    expect(savedLineEnds(savedLine)).toMatchObject({ startX: 240, startY: 600, endX: 480, endY: 640 });
 
     // ST-11: Drag start endpoint
-    const startX = savedLineEnds(savedLine).startX;
-    await dragHandle(page, 'transform-line', 'line-start', -80, 40);
+    await dragHandle(page, 'transform-line', 'line-start', -80, 40, { ctrlKey: true });
 
     savedProject = await saveAndReadProject(page);
     savedLine = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
       (item) => item.id === 'transform-line'
     );
-    expect(savedLineEnds(savedLine).startX).toBeLessThan(startX - 40);
+    expect(savedLineEnds(savedLine)).toMatchObject({ startX: 160, startY: 640, endX: 480, endY: 640 });
 
     // ST-12: Drag end endpoint
-    const endX = savedLineEnds(savedLine).endX;
-    await dragHandle(page, 'transform-line', 'line-end', 80, -30);
+    await dragHandle(page, 'transform-line', 'line-end', 80, -30, { ctrlKey: true });
 
     savedProject = await saveAndReadProject(page);
     savedLine = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
       (item) => item.id === 'transform-line'
     );
-    expect(savedLineEnds(savedLine).endX).toBeGreaterThan(endX + 40);
+    expect(savedLineEnds(savedLine)).toMatchObject({ startX: 160, startY: 640, endX: 560, endY: 610 });
   });
 
   test('ST-07 ST-08 ST-09 supports image transform flows through real canvas interaction', async ({
@@ -464,7 +461,7 @@ test.describe('editor transforms', () => {
     let state = await readState(page);
     expect(hasShapeHandles(state)).toBe(true);
 
-    await dragHandle(page, 'off-canvas-transform-rect', 'middle-left', -80, 0);
+    await dragHandle(page, 'off-canvas-transform-rect', 'middle-left', -80, 0, { ctrlKey: true });
 
     state = await readState(page);
     expect(hasShapeHandles(state)).toBe(true);
@@ -474,8 +471,8 @@ test.describe('editor transforms', () => {
       (item) => item.id === 'off-canvas-transform-rect',
     );
     expect(savedItem).toEqual(expect.objectContaining({ id: 'off-canvas-transform-rect' }));
-    expect(Number(savedItem?.x)).toBeLessThan(-180);
-    expect(Number(savedItem?.width)).toBeGreaterThan(140);
+    // The left edge moved 80 left, the right edge stayed.
+    expect(savedItem).toMatchObject({ x: -260, y: 160, width: 220, height: 100 });
   });
 
   test('VP-06 pans instead of transforming when middle-dragging a selected item body or handle', async ({

@@ -18,6 +18,8 @@ import { UploadedFontPersistenceService } from './editor/persistence/uploadedFon
 import { useEditorStore } from './editor/state/store';
 import { loadBundledFontBytes } from './test/bundledFonts';
 import { makeClipboardData, makeClipboardItem } from './test/clipboard';
+import { LIBRARY_DOCUMENT } from './test/documentLibrary';
+import { failStorage } from './test/fakeIndexedDb';
 import {
   captureDownloads,
   documentWith,
@@ -137,7 +139,7 @@ describe('App error message', () => {
   setUpAppTests();
 
   it('keeps a failed save to the library in view through a later favorite save, until it is dismissed', async () => {
-    vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('quota nope'));
+    failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('quota nope') });
     const { user } = await renderApp();
     startWith([createRectangleItem({ id: 'starred' })], ['starred']);
 
@@ -155,7 +157,7 @@ describe('App error message', () => {
   });
 
   it('takes the message away when the user starts something else that can fail', async () => {
-    vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('quota nope'));
+    failStorage('put', { key: LIBRARY_DOCUMENT, times: 1, error: new Error('quota nope') });
     const { user } = await renderApp();
     startWith([createRectangleItem({ id: 'saved' })]);
     captureDownloads();

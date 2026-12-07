@@ -2,22 +2,32 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ProjectDocument } from '../editor/document/documentTypes';
-import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
+import { CanvasPersistenceService, defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import { failStorage, freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 
 import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 
-const firstDocument = { id: 'first' } as unknown as ProjectDocument;
-const secondDocument = { id: 'second' } as unknown as ProjectDocument;
+const firstDocument = { ...createDefaultProjectDocument(), name: 'First' };
+const secondDocument = { ...createDefaultProjectDocument(), name: 'Second' };
+
+/** The name of the canvas stored in this browser now, read past any spy on the app's service. */
+async function storedName(): Promise<string | undefined> {
+  return (await new CanvasPersistenceService().load())?.name;
+}
 
 function setVisibility(state: DocumentVisibilityState) {
   Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: state });
 }
 
 describe('useCanvasPersistence', () => {
+  // The writes are real, to fake-indexeddb, which completes its requests on
+  // setImmediate: that one is left real, and the autosave's timers are fake.
+  freshIndexedDbPerTest();
+
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     resetAppStatus({ setAside: [] });
   });
 
@@ -28,7 +38,7 @@ describe('useCanvasPersistence', () => {
   });
 
   function renderEditedDocument() {
-    const save = vi.spyOn(defaultCanvasPersistenceService, 'save').mockResolvedValue();
+    const save = vi.spyOn(defaultCanvasPersistenceService, 'save');
     const view = renderHook(
       ({ document }) => useCanvasPersistence({ document, documentId: 'canvas' }),
       { initialProps: { document: firstDocument } },
@@ -40,13 +50,14 @@ describe('useCanvasPersistence', () => {
     return { save, view };
   }
 
-  it('saves a change 150 ms after it', () => {
+  it('saves a change 150 ms after it', async () => {
     const { save } = renderEditedDocument();
     expect(save).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(100);
 
     expect(save).toHaveBeenCalledExactlyOnceWith(secondDocument, 'canvas');
+    await vi.waitFor(async () => expect(await storedName()).toBe('Second'));
   });
 
   it('saves a pending change at once when the page is hidden for good', () => {
@@ -81,7 +92,7 @@ describe('useCanvasPersistence', () => {
   });
 
   it('saves nothing while autosave is off, not even when the page is hidden', () => {
-    const save = vi.spyOn(defaultCanvasPersistenceService, 'save').mockResolvedValue();
+    const save = vi.spyOn(defaultCanvasPersistenceService, 'save');
     const view = renderHook(
       ({ document }) => useCanvasPersistence({ document, documentId: 'canvas', enabled: false }),
       { initialProps: { document: firstDocument } },
@@ -105,33 +116,47 @@ describe('useCanvasPersistence', () => {
       await vi.advanceTimersByTimeAsync(100);
 
       expect(save).toHaveBeenCalledTimes(1);
-      expect(autosave()).toEqual({ state: 'stored' });
+      await vi.waitFor(() => expect(autosave()).toEqual({ state: 'stored' }));
+      expect(await storedName()).toBe('Second');
     });
 
     it('stays failed through later changes until a write succeeds', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const { save, view } = renderEditedDocument();
-      save.mockRejectedValueOnce(new Error('The quota has been exceeded.'));
+      // The first document's write, made before the change, is done first.
+      await vi.waitFor(async () => expect(await storedName()).toBe('First'));
+      failStorage('put', { key: 'current', times: 1, error: new Error('The quota has been exceeded.') });
 
       await vi.advanceTimersByTimeAsync(100);
-      expect(autosave()).toEqual({ state: 'failed', reason: 'The quota has been exceeded.' });
+      await vi.waitFor(() =>
+        expect(autosave()).toEqual({ state: 'failed', reason: 'The quota has been exceeded.' }),
+      );
 
       view.rerender({ document: firstDocument });
       expect(autosave()).toEqual({ state: 'failed', reason: 'The quota has been exceeded.' });
 
       await vi.advanceTimersByTimeAsync(200);
       expect(save).toHaveBeenLastCalledWith(firstDocument, 'canvas');
-      expect(autosave()).toEqual({ state: 'stored' });
+      await vi.waitFor(() => expect(autosave()).toEqual({ state: 'stored' }));
+      expect(await storedName()).toBe('First');
     });
 
     it('is still pending when a write succeeds after another change came in', async () => {
       let finishWrite: () => void = () => {};
+      const writeMayGo = new Promise<void>((resolve) => (finishWrite = resolve));
       const { save, view } = renderEditedDocument();
-      save.mockImplementationOnce(() => new Promise<void>((resolve) => (finishWrite = resolve)));
+      // The write is held until the test lets it go, then made.
+      const realSave = CanvasPersistenceService.prototype.save;
+      let written: Promise<void> = Promise.resolve();
+      save.mockImplementationOnce(function (this: CanvasPersistenceService, ...args) {
+        written = writeMayGo.then(() => realSave.apply(this, args));
+        return written;
+      });
       await vi.advanceTimersByTimeAsync(100);
 
       view.rerender({ document: firstDocument });
       finishWrite();
+      await written;
       await vi.advanceTimersByTimeAsync(0);
 
       expect(autosave()).toEqual({ state: 'pending' });

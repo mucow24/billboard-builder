@@ -25,6 +25,7 @@ import {
 } from './editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from './editor/state/store';
 import { loadBundledFontBytes } from './test/bundledFonts';
+import { failStorage } from './test/fakeIndexedDb';
 import { FakeLockManager } from './test/fakeWebLocks';
 import {
   captureDownloads,
@@ -280,9 +281,7 @@ describe('App autosave', () => {
 
   it('shows a banner with Save to JSON while changes cannot be stored, until they can', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const save = vi
-      .spyOn(defaultCanvasPersistenceService, 'save')
-      .mockRejectedValue(new Error('The quota has been exceeded.'));
+    const save = failStorage('put', { key: 'current', error: new Error('The quota has been exceeded.') });
     const { user } = await renderApp();
 
     const banner = await screen.findByTestId('autosave-failed-banner');
@@ -307,7 +306,7 @@ describe('App autosave', () => {
   it('says autosave is off, and why, in a session that could not read the stored canvas', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await storeSavedCanvas(documentWith(createRectangleItem({ id: 'unread' })));
-    vi.spyOn(defaultCanvasPersistenceService, 'load').mockRejectedValue(new Error('Gone.'));
+    const unreadable = failStorage('get', { key: 'current', error: new Error('Gone.') });
     await renderApp();
 
     expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
@@ -321,6 +320,7 @@ describe('App autosave', () => {
       useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem({ id: 'not-stored' })] });
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    unreadable.mockRestore();
     expect((await readSavedCanvas())?.nodes.map((node) => node.id)).toEqual(['unread']);
   });
 });
