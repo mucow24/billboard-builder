@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useReducer, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
 import { useHoverIntent } from './popover/useHoverIntent';
@@ -29,12 +29,19 @@ interface SubmenuHoverIntentOptions {
   closeSubmenu: () => void;
 }
 
+/** Whether the point is on the element's box, edges included. */
+function isPointOn(element: Element, point: { x: number; y: number }) {
+  const box = element.getBoundingClientRect();
+  return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
+}
+
 /**
  * Which family's submenu the pointer wants. A family's submenu opens at once;
  * while another submenu is open the menu waits a moment first, so that the
  * pointer can cross rows on its way into that submenu. Rows that scroll under
  * a resting pointer open nothing, and a submenu closes when its row scrolls
- * away.
+ * out from under the pointer; while the pointer is still on the row, the
+ * submenu follows it.
  */
 export function useSubmenuHoverIntent({
   openRowKey,
@@ -54,6 +61,8 @@ export function useSubmenuHoverIntent({
   const scrolledSincePointerMoveRef = useRef(false);
   // Where the row of the open submenu was when the submenu was placed beside it.
   const openRowTopRef = useRef(0);
+  // Changes each time the open submenu is to be placed again beside its row, which moved.
+  const [submenuPlacement, placeSubmenuAgain] = useReducer((count: number) => count + 1, 0);
 
   /**
    * The pointer came onto a row, or left the rows (`null`: a header, say). If
@@ -96,14 +105,21 @@ export function useSubmenuHoverIntent({
     scrolledSincePointerMoveRef.current = true;
     // Whatever row the pointer is on next, it has to be looked at afresh.
     hoveredRowKeyRef.current = null;
-    // The submenu belongs beside its row: it goes when the row moves away. The
-    // row is looked at, because a scroll is reported a moment after it happens:
-    // one that brought the row into view may be reported after a click on the
-    // row has opened the submenu.
+    // The submenu belongs beside its row: it goes when the row moves away from
+    // the pointer. The row is looked at, because a scroll is reported a moment
+    // after it happens: one that brought the row into view may be reported
+    // after a click on the row has opened the submenu.
     const openRowElement = openRowDomId ? document.getElementById(openRowDomId) : null;
     if (openRowElement && rowHasMoved(openRowElement, openRowTopRef.current)) {
-      // Only this submenu: one waiting to open for the row the pointer has moved to still does.
-      closeSubmenu();
+      const pointer = pointerRef.current;
+      if (pointer && isPointOn(openRowElement, pointer)) {
+        // Moved, but still under the pointer (B69: on macOS the list moves a
+        // pixel more after bringing the row into view): the submenu follows it.
+        placeSubmenuAgain();
+      } else {
+        // Only this submenu: one waiting to open for the row the pointer has moved to still does.
+        closeSubmenu();
+      }
     }
   }
 
@@ -119,5 +135,6 @@ export function useSubmenuHoverIntent({
     handleMenuPointerLeave,
     handleScroll,
     openRowTopRef,
+    submenuPlacement,
   };
 }
