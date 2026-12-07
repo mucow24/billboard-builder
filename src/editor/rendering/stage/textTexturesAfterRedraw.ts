@@ -15,7 +15,7 @@ import { UPDATE_PRIORITY, type Application } from 'pixi.js';
 
 import { stageFramesOf } from './drawOnChange';
 import { whenTextsDrawn } from './items/exportTextResolution';
-import { freeAddedToPools, idleInPools } from './pooledTextures';
+import { freeIdleInPools } from './pooledTextures';
 
 /**
  * Calls `then` after the first frame the stage draws from now on, through
@@ -35,15 +35,12 @@ function afterNextFrame(app: Application, then: () => void): () => void {
   return () => app.ticker.remove(tick);
 }
 
-/** For each stage, what the pools held idle once its text was last drawn for its resolution. */
-const settledPools = new WeakMap<Application, Set<unknown>>();
-
 /**
  * Once every text is drawn for `resolutionKey` (`whenTextsDrawn`) and the
- * stage has drawn a frame of it, frees what Pixi's pools gained since the text
- * was drawn for the key before (`freeAddedToPools`), and notes what they hold
- * now for the next time. Pixi's text gives its old picture back as the frame
- * draws it at the new resolution, so after that frame the pools hold it.
+ * stage has drawn a frame of it, frees all that Pixi's pools hold idle
+ * (`freeIdleInPools`): Pixi's text gives its old picture back as the frame
+ * draws it at the new resolution, so after that frame the pools hold it, with
+ * whatever text edited since left there too.
  *
  * Nothing is freed while an export holds the text at its own resolution: an
  * export stops the ticker, so no frame is drawn, and frees what it added
@@ -62,11 +59,7 @@ export function useTextTexturesFreedAfterRedraw(
     whenTextsDrawn().then(
       () => {
         if (cancelled) return;
-        cancelWait = afterNextFrame(app, () => {
-          const before = settledPools.get(app);
-          if (before) freeAddedToPools(before);
-          settledPools.set(app, idleInPools());
-        });
+        cancelWait = afterNextFrame(app, freeIdleInPools);
       },
       // Not drawn in time: the next key, or the next settle, tries again.
       () => {},

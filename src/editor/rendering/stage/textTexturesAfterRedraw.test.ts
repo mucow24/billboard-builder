@@ -5,12 +5,12 @@ import type { Application } from 'pixi.js';
 
 import { stageFramesOf, type StageFrames } from './drawOnChange';
 import { whenTextsDrawn } from './items/exportTextResolution';
-import { freeAddedToPools, idleInPools } from './pooledTextures';
+import { freeIdleInPools } from './pooledTextures';
 import { useTextTexturesFreedAfterRedraw } from './textTexturesAfterRedraw';
 
 vi.mock(import('./drawOnChange'), () => ({ stageFramesOf: vi.fn() }));
 vi.mock(import('./items/exportTextResolution'), () => ({ whenTextsDrawn: vi.fn() }));
-vi.mock(import('./pooledTextures'), () => ({ freeAddedToPools: vi.fn(), idleInPools: vi.fn() }));
+vi.mock(import('./pooledTextures'), () => ({ freeIdleInPools: vi.fn() }));
 
 /** An application whose ticker runs its listeners when `tick` is called, and whose stage has drawn `drawn` frames. */
 function fakeApp() {
@@ -42,30 +42,25 @@ afterEach(() => {
 });
 
 describe('useTextTexturesFreedAfterRedraw (B91)', () => {
-  it('notes the pools once the text is drawn and a frame shows it, then frees what they gained after the next resolution is drawn', async () => {
+  it('frees what the pools hold idle once the text is drawn for the resolution and a frame shows it, each time it changes', async () => {
     const stage = fakeApp();
     vi.mocked(whenTextsDrawn).mockResolvedValue();
-    const first = new Set(['idle at 92%']);
-    const second = new Set(['idle at 394%']);
-    vi.mocked(idleInPools).mockReturnValueOnce(first).mockReturnValueOnce(second);
 
     const { rerender, unmount } = renderHook(({ key }) => useTextTexturesFreedAfterRedraw(stage.appRef, true, key), {
       initialProps: { key: '0.92@1' },
     });
     await flush();
+    // No frame drawn yet: the old pictures are not back in the pools.
     stage.tick(false);
-    expect(idleInPools).not.toHaveBeenCalled();
+    expect(freeIdleInPools).not.toHaveBeenCalled();
     stage.tick(true);
-    // The first settle has nothing to compare with: it only notes the pools.
-    expect(idleInPools).toHaveBeenCalledOnce();
-    expect(freeAddedToPools).not.toHaveBeenCalled();
+    expect(freeIdleInPools).toHaveBeenCalledOnce();
     expect(stage.listeners.size).toBe(0);
 
     rerender({ key: '3.94@1' });
     await flush();
     stage.tick(true);
-    expect(freeAddedToPools).toHaveBeenCalledExactlyOnceWith(first);
-    expect(idleInPools).toHaveBeenCalledTimes(2);
+    expect(freeIdleInPools).toHaveBeenCalledTimes(2);
     unmount();
   });
 
@@ -88,7 +83,7 @@ describe('useTextTexturesFreedAfterRedraw (B91)', () => {
     await flush();
     expect(stage.listeners.size).toBe(1);
     stage.tick(true);
-    expect(idleInPools).toHaveBeenCalledOnce();
+    expect(freeIdleInPools).toHaveBeenCalledOnce();
     unmount();
   });
 
@@ -100,7 +95,7 @@ describe('useTextTexturesFreedAfterRedraw (B91)', () => {
     await flush();
     stage.tick(true);
     expect(stage.listeners.size).toBe(0);
-    expect(idleInPools).not.toHaveBeenCalled();
+    expect(freeIdleInPools).not.toHaveBeenCalled();
     unmount();
   });
 

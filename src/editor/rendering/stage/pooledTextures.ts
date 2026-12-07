@@ -1,9 +1,9 @@
 /**
  * Pixi's text takes its textures and canvases from Pixi's pools and gives
  * them back when it is drawn again, at another resolution or with other text;
- * the pools keep them, at their size, for good. What they gained is freed
- * after an export (`exportTextRedraw`) and after a zoom has settled
- * (`useTextTexturesFreedAfterRedraw`).
+ * the pools keep them, at their size, for good. What an export added is freed
+ * after it (`exportTextRedraw`), and all they hold idle once a new zoom has
+ * been drawn (`useTextTexturesFreedAfterRedraw`).
  */
 import { CanvasPool, TexturePool, type Texture } from 'pixi.js';
 
@@ -43,7 +43,7 @@ const mipmappedKey = (key: string) => ((Number(key) >> 1) & 1) === 1;
  * it was drawn at another (Pixi's text takes both from its pools and gives
  * them back, never frees them). After an export, the screen's text takes its
  * own back from the pools as it is drawn again, so what is left is what the
- * export added; after a zoom, it is what the text took at the zoom before.
+ * export added.
  *
  * Only text's textures (`mipmappedKey`): a filter keeps listening to the
  * scratch texture it last drew into, idle in the pool or not, and one freed
@@ -66,4 +66,13 @@ export function freeAddedToPools(before: Set<unknown>): void {
       canvas.height = 0;
     }
   }
+}
+
+/**
+ * Frees every texture of text's (`mipmappedKey`) and every canvas that Pixi's
+ * pools hold idle. Nothing idle in them has an owner left; text that is drawn
+ * later takes new ones.
+ */
+export function freeIdleInPools(): void {
+  freeAddedToPools(new Set());
 }
