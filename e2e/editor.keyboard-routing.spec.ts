@@ -221,9 +221,10 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
 
     const sortSelect = page.getByTestId('favorites-tab-body').getByRole('combobox', { name: 'Sort favorites' });
     await sortSelect.focus();
-    // On Windows and Linux an arrow on a closed select picks the next option.
+    // On Windows and Linux an arrow on a closed select picks the next option;
+    // on macOS it leaves the value as it is (B70).
     await page.keyboard.press('ArrowDown');
-    await expect(sortSelect).toHaveValue('name');
+    await expect(sortSelect).toHaveValue(process.platform === 'darwin' ? 'manual' : 'name');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('ArrowUp');
