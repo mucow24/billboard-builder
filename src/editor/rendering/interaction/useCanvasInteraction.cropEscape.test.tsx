@@ -74,7 +74,7 @@ describe('Escape in crop mode and the undo stack', () => {
     expect(after.document).toBe(before.document);
   });
 
-  // The one case where E7's field-by-field comparison differs from the
+  // The one case where the field-by-field comparison differs from the
   // JSON.stringify one before it: equal geometry with its keys in another
   // order. Before, Escape wrote it back; the reducer saw an equal document and
   // recorded no undo step, but the document became a new object.

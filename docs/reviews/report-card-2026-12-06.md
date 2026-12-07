@@ -1,10 +1,12 @@
 # Final report card, 2026-12-06
 
+A dated record: its paths to other files under `docs/reviews/` and `docs/spikes/` are as of commit 388f439, the last that holds them (see `README.md` in this folder).
+
 Main at `9d70ca52`, after PRs 294, 295 and 296.
 
 ## How to read this
 
-- **"5 Dec" is a reviewed grade**: the re-grade of 2026-12-05 at `612f4856` ([regrade-2026-12-05.md](regrade-2026-12-05.md)), 14 reviewers with a second check.
+- **"5 Dec" is a reviewed grade**: the re-grade of 2026-12-05 at `612f4856` (`docs/reviews/regrade-2026-12-05.md` at 388f439), 14 reviewers with a second check.
 - **"Now" is an estimate by the planning session, not a review.** It moves a grade only where the blockers that review named for the area were closed by PRs 294 to 296. A quick check on main confirmed those closures (list at the end). No area was re-read in full and nothing was run.
 - Overall: **B+ reviewed on 5 Dec; estimated B+ now, at the top of the band.** Six areas at A-, seven at B+, one at B. No area at A.
 

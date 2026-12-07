@@ -1,6 +1,6 @@
 /*
  * The design tokens. A colour literal may occur once in src/styles; a second
- * use is a token here (decision 21, checked by scripts/check-css.mjs). Opaque
+ * use is a token here (checked by scripts/check-css.mjs). Opaque
  * colours are named for what they colour; tints are named for their hue and
  * alpha (`--slate-a16` is slate at 16%), as one tint serves borders, fills and
  * shadows alike. Each token has the value of the literals it replaced.

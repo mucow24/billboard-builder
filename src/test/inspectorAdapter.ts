@@ -16,7 +16,7 @@ import { buildFontOptions } from '../editor/ui/inspector/inspectorModel';
 
 export type { DimensionAction } from '../editor/ui/inspector/fields/fieldTypes';
 
-/** The kind of control each widget was before step D3, as the goldens name it. */
+/** The kind of control each widget was before the inspector's widgets were rebuilt, as the goldens name it. */
 const CONTROLS: Partial<Record<Field['widget'], string>> = {
   checkbox: 'boolean',
   color: 'color',

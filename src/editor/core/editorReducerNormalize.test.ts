@@ -17,7 +17,7 @@ function loaded(): EditorState {
   return reduceEditorState(createDefaultEditorState(), { type: 'load_document', document: everyItemKindDocument() });
 }
 
-// MOD/M4 (plan to A): the document the reducer holds is already normal (its
+// The document the reducer holds is already normal (its
 // own output, or a load's), so a command normalizes once, what it made.
 describe('the reducer normalizes once per command', () => {
   it('for an edit', () => {

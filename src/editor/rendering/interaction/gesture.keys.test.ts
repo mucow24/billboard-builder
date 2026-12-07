@@ -9,8 +9,7 @@ import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureState, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
-// Modifiers take effect at once (approved by Mike 12-04; the step list and
-// the planning session's answers are in docs/reviews/progress/gestures.md): a
+// Modifiers take effect at once (approved by Mike 12-04): a
 // keydown or keyup of Shift, Alt, Ctrl or Cmd during a gesture steps it again
 // at its last point with the new keys. The keys are read from each event's
 // own flags, so a keyup that never arrives is put right by the next move.

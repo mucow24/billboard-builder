@@ -7,7 +7,7 @@ import type { CanvasNode, ProjectDocument } from './documentTypes';
 // The schema checks the shape of a file only: which fields there are and of
 // what type. It holds no ranges. A number outside the range the editor keeps
 // it in is moved into it by the normalizer, and opening the file says so in
-// one console line (decision 16 of the plan to A); the file used to be
+// one console line; the file used to be
 // refused.
 
 // A colour field. The schema takes any string; the normalizer keeps a hex

@@ -8,7 +8,7 @@ import type { EditorAction } from '../editor/core/editorActions';
 import { reduceEditorState } from '../editor/core/editorReducer';
 import { createDefaultEditorState, type EditorState } from '../editor/core/editorState';
 
-// Group 4 of UT/T4 (plan to A): what a command makes of every item kind still
+// What a command makes of every item kind still
 // saves to a file that loads back the same. documentRoundTrip.test.ts checks
 // the fixture itself; here each node goes in through the reducer, as an edit
 // does.

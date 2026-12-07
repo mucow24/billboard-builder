@@ -35,7 +35,7 @@ export const layerTable = {
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
 // A listener on the document belongs to the popover hooks in
-// src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
+// src/editor/ui/popover: one capture-phase pointerdown and focusin
 // close popovers from outside, one capture-phase keydown is the Escape stack.
 // The files below, relative to the repository root, still add their own. The
 // list may only shrink: lintGuards.test.ts fails when a listed file
@@ -43,7 +43,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D1 of PR 13b): Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own; added at mount, it is also the document's first, so a running gesture takes Escape before a popover, a dialog or a focused field (Escape cancels any drag). Its keyup listener, capture-phase on the document beside the keydown one, hears a modifier key let go during a gesture wherever the focus is, before anything can stop it, so the gesture takes the new keys at once (modifiers take effect at once).
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays: Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own; added at mount, it is also the document's first, so a running gesture takes Escape before a popover, a dialog or a focused field (Escape cancels any drag). Its keyup listener, capture-phase on the document beside the keydown one, hears a modifier key let go during a gesture wherever the focus is, before anything can stop it, so the gesture takes the new keys at once (modifiers take effect at once).
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];
@@ -69,7 +69,7 @@ export const windowCaptureListenerDebt = [
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
   'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
   'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
-  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does, and the click the browser derives from the release that ended a gesture must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays: the press counter (press.serial) must see a press before Pixi does, and the click the browser derives from the release that ended a gesture must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
 ];
 
 // The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
@@ -147,19 +147,15 @@ const testFiles = ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'];
 export const sizeLimits = [
   { files: ['src/editor/ui/**/*.{ts,tsx}'], ignores: testFiles, max: 300 },
   { files: ['src/editor/rendering/stage/**/*.{ts,tsx}'], ignores: testFiles, max: 500 },
-  // PR 13b's 5.1: the gesture machine and the geometry it reads (call 8).
+  // The gesture machine and the geometry it reads.
   { files: ['src/editor/rendering/interaction/**/*.{ts,tsx}', 'src/editor/geometry/**/*.{ts,tsx}'], ignores: testFiles, max: 600 },
   { files: testFiles, max: 1200 },
 ];
 
 // The directories where no parameter, destructured field or member is
-// optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4 (the whole overlays
-// folder since PR 13b's 5.3, which found hoverOutline.ts and
-// overlayGeometry.ts already compliant, D6); the
-// whole of interaction/, tests included, from PR 13b's 5.1 (the gesture
-// machine's files from the commits that created them, E6 to 4.5); and the
-// table tests' press helpers in src/test.
+// optional or defaulted: geometry, the stage's overlays, the whole of
+// interaction/ (tests included) and the table tests' press helpers in
+// src/test.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
   'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
@@ -239,10 +235,6 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'tmp',
-      // Spike records, frozen as they were measured: in no tsconfig, not checked.
-      'docs/spikes/**',
-      // The A6 proof's plug-in, kept with its superseded record (the text rasteriser is gone).
-      'docs/reviews/a6-proof/**',
     ],
   },
   {

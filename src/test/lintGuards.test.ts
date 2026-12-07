@@ -237,14 +237,14 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await count('src/editor/geometry/transform2d.ts')).toBe(6);
     expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
     expect(await count('src/editor/rendering/interaction/imageCropGeometry.ts')).toBe(6);
-    // The whole of interaction/ since PR 13b's 5.1, its tests too.
+    // The whole of interaction/, its tests too.
     expect(await count('src/editor/rendering/interaction/solvers.ts')).toBe(6);
     expect(await count('src/editor/rendering/interaction/interactionHitTesting.test.ts')).toBe(6);
     expect(await count('src/editor/rendering/stage/stageHandle.ts')).toBe(0);
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
   });
 
-  // 4.5's hook is under the rule and in both listener lists (D1, D2): the
+  // The interaction hook is under the rule and in both listener lists: the
   // rule's block honours the lists, and a file under it in neither keeps both bans.
   it('holds a file under the required-parameter rule to the listener bans its list entries do not excuse', async () => {
     const code = [

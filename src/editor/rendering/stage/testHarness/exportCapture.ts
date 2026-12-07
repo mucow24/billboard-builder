@@ -44,7 +44,7 @@ export interface ExportCaptureApi {
    * with the canvas's own multisampling (Pixi's extract takes the view's
    * antialiasing). On the NVIDIA card it therefore flickers along quad
    * diagonals on its own, by amounts that differ from the screen's
-   * (docs/reviews/b6-shimmer-measurement.md).
+   * (B6 in docs/reviews/bug-followups.md).
    */
   screen(): Promise<string>;
   /** The largest texture side the GPU takes. */
@@ -106,7 +106,7 @@ export function useExportCapture({ appRef, exportContainerRef }: UseExportCaptur
         // The whole stage, as it stands on the screen, into a texture of the
         // screen's size. The texture is multisampled like the canvas, so on
         // the NVIDIA card the diagonals of textured quads differ from one
-        // readback to the next here too (docs/reviews/b6-shimmer-measurement.md).
+        // readback to the next here too (B6).
         const { width, height } = app.screen;
         return extractStraightAlphaCanvas(app.renderer, {
           target: app.stage,
