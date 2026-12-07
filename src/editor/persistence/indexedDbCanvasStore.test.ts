@@ -1,7 +1,6 @@
-import { IDBObjectStore } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDatabase, deleteDatabase, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { createDatabase, deleteDatabase, failStorage, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import {
   IndexedDbCanvasStore,
   readStoredWorkingCopy,
@@ -59,9 +58,7 @@ describe('indexedDbCanvasStore', () => {
   it('keeps the working copy where it is when it cannot be set aside', async () => {
     const store = new IndexedDbCanvasStore();
     await store.write('{oops', 'document-1');
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
-      throw new DOMException('Quota exceeded.', 'QuotaExceededError');
-    });
+    failStorage('put');
     try {
       // Thrown in a request's callback, the error aborts the transaction.
       await expect(store.readWorkingCopy((raw) => JSON.parse(raw) as unknown)).rejects.toMatchObject({
@@ -80,17 +77,7 @@ describe('indexedDbCanvasStore', () => {
     const store = new IndexedDbCanvasStore();
     await store.write('saved', 'document-1');
 
-    const put = IDBObjectStore.prototype.put;
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
-      this: IDBObjectStore,
-      value: unknown,
-      key?: IDBValidKey,
-    ) {
-      if (key === 'current-library-id') {
-        throw new DOMException('Quota exceeded.', 'QuotaExceededError');
-      }
-      return put.call(this, value, key);
-    });
+    failStorage('put', { key: 'current-library-id' });
 
     await expect(store.write('next', 'document-7')).rejects.toMatchObject({
       name: 'QuotaExceededError',
