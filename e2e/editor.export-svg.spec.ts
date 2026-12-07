@@ -99,6 +99,14 @@ function sameShape(left: string, right: string): boolean {
   );
 }
 
+/**
+ * Whether path data `left` and `right` draw the same closed shape, contour by
+ * contour, whichever way each closes its contours (see `openContours`).
+ */
+function sameOutline(left: string, right: string): boolean {
+  return sameShape(openContours(left).join(''), openContours(right).join(''));
+}
+
 /** The outline of `ch` in a bundled font file: what a text layer set in that file must export as. */
 function bundledGlyphOutline(fontFile: string, ch: string, fontSize: number): string {
   const bytes = readFileSync(path.join(process.cwd(), 'src/assets/fonts', fontFile));
@@ -541,11 +549,7 @@ test.describe('SVG export', () => {
 
     const files = variants.map(({ file }) => file);
     const exportedWith = exportedPaths.map((exportedPath) =>
-      // Contour by contour without their closing segments: HarfBuzz closes a
-      // CFF contour with a line and a Z, opentype.js with neither.
-      files.filter((file) =>
-        sameShape(openContours(exportedPath).join(''), openContours(bundledGlyphOutline(file, 'a', fontSize)).join('')),
-      ),
+      files.filter((file) => sameOutline(exportedPath, bundledGlyphOutline(file, 'a', fontSize))),
     );
     expect(exportedWith).toEqual(files.map((file) => [file]));
   });
