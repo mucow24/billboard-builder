@@ -9,7 +9,7 @@ import { UPLOADED_FONT_STORE_NAME } from '../persistence/indexedDbEditorDatabase
 import { IndexedDbUploadedFontStore } from '../persistence/uploadedFontPersistenceService';
 import { useEditorStore } from '../state/store';
 import { resetEditorStore } from '../../test/editorStore';
-import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { failStorage, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
 import { followFontList, importGoogleFont, uploadFont } from './fontActions';
 
@@ -55,23 +55,9 @@ async function storedFonts(): Promise<Array<[string, number[]]>> {
   );
 }
 
-/**
- * Makes every write to the store of imported fonts fail, as a full disk does.
- * A browser's DOMException is an Error; jsdom's is not, so the failure is
- * thrown as an Error with the browser's name for it.
- */
+/** Makes every write to the store of imported fonts fail, as a full disk does. */
 function failFontWrites() {
-  const put = IDBObjectStore.prototype.put;
-  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
-    this: IDBObjectStore,
-    value: unknown,
-    key?: IDBValidKey,
-  ) {
-    if (this.name === UPLOADED_FONT_STORE_NAME) {
-      throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
-    }
-    return put.call(this, value, key);
-  });
+  failStorage('put', { store: UPLOADED_FONT_STORE_NAME });
 }
 
 const REQUEST = { apiKey: 'test-key', family: 'Roboto', variants: [variant('regular')] };
