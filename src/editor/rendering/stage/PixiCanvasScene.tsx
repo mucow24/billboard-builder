@@ -19,6 +19,7 @@ import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImage
 import { PixiItemLayer } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
+import { useTextTexturesFreedAfterRedraw } from './textTexturesAfterRedraw';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
 import { isCanvasSurface } from './canvasSurface';
 import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';
@@ -126,6 +127,8 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     }, [size.width, size.height, devicePixelRatio, rendererReady]);
 
     useWheelKeptFromPage(appRef, rendererReady);
+    // B91: what text gave back to Pixi's pools when drawn for the zoom before.
+    useTextTexturesFreedAfterRedraw(appRef, rendererReady, `${rasterZoom}@${devicePixelRatio}`);
 
     // --- Federated event wrappers (see `useBubblePhaseHandler`) -------------
     // A press that reaches the root landed on no item, handle or crop

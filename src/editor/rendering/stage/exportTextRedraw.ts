@@ -3,10 +3,11 @@
  * drawn again at it for the export and put back afterwards, in place, with no
  * second set of text objects (Mike's choice, 12-05).
  */
-import { CanvasPool, RenderTexture, TexturePool, type Container, type Renderer, type Texture, type Ticker } from 'pixi.js';
+import { RenderTexture, type Container, type Renderer, type Ticker } from 'pixi.js';
 
 import { holdTextPictures, showTextLayers } from './items/combinedTextPicture';
 import { leavingNoRenderGroup } from './leavingNoRenderGroup';
+import { freeAddedToPools, idleInPools } from './pooledTextures';
 import {
   TEXT_REDRAW_DEADLINE_MS,
   setExportTextResolution,
@@ -16,67 +17,6 @@ import {
 
 /** The resolution an export at `pixelRatio` draws text at: never below 1, the screen's own rule. */
 export const exportTextResolutionFor = (pixelRatio: number): number => Math.max(1, pixelRatio);
-
-/**
- * The lists a Pixi pool keeps idle under `field`, which Pixi does not type
- * (`TexturePool._texturePool`, `CanvasPool._canvasPool`). Throws if a Pixi
- * upgrade renamed it, rather than freeing nothing unseen (as `rendererStats`
- * does for the performance probe).
- */
-function poolLists<T>(pool: object, field: string): Record<string, T[]> {
-  const lists: unknown = (pool as Record<string, unknown>)[field];
-  if (typeof lists !== 'object' || lists === null) {
-    throw new Error(`Pixi's ${field} is missing or has changed shape: update exportTextRedraw.ts for this version of Pixi.`);
-  }
-  return lists as Record<string, T[]>;
-}
-
-const texturePool = () => poolLists<Texture>(TexturePool, '_texturePool');
-const canvasPool = () => poolLists<{ canvas: HTMLCanvasElement }>(CanvasPool, '_canvasPool');
-
-/** What Pixi's pools hold idle (`TexturePool`, `CanvasPool`). */
-function idleInPools(): Set<unknown> {
-  return new Set([...Object.values(texturePool()).flat(), ...Object.values(canvasPool()).flat()]);
-}
-
-/**
- * Whether textures pooled under `key` are mipmapped: Pixi's text asks for
- * mipmaps (the stage turns them on for every texture source, and a Pixi text
- * takes that default), the filters' scratch textures never do. Bit 1 of
- * `TexturePool.getOptimalTexture`'s key.
- */
-const mipmappedKey = (key: string) => ((Number(key) >> 1) & 1) === 1;
-
-/**
- * Frees what Pixi's pools hold idle now that they did not hold in `before`:
- * the textures and canvases of the text drawn for the export, given back when
- * it was drawn at the screen's resolution again (Pixi's text takes both from
- * its pools and gives them back, never frees them). The screen's text takes
- * its own back from the pools as it is drawn again, so what is left is what
- * the export added.
- *
- * Only text's textures (`mipmappedKey`): a filter keeps listening to the
- * scratch texture it last drew into, idle in the pool or not, and one freed
- * under it breaks it (Pixi's pooled mask filter, `docs/rendering.md`).
- */
-function freeAddedToPools(before: Set<unknown>): void {
-  const textures = texturePool();
-  for (const [key, list] of Object.entries(textures)) {
-    if (!mipmappedKey(key)) continue;
-    const added = list.filter((texture) => !before.has(texture));
-    textures[key] = list.filter((texture) => before.has(texture));
-    for (const texture of added) texture.destroy(true);
-  }
-  const canvases = canvasPool();
-  for (const [key, list] of Object.entries(canvases)) {
-    const added = list.filter((entry) => !before.has(entry));
-    canvases[key] = list.filter((entry) => before.has(entry));
-    for (const { canvas } of added) {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
-  }
-}
 
 /** The last export to have its turn at `withTextDrawnAt`: settled once it has put its text back. */
 let lastExport: Promise<unknown> = Promise.resolve();

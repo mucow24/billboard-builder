@@ -127,6 +127,7 @@ The survey's plain bugs (its "Fix now" list, S1 to S20), fixed in four small pul
 | B82 | S13: images added again stack exactly | Every pasted or added image lands at (60, 120), on the one before. | An added image goes a step (24 px) down and right until no item has its corner there, as a pasted copy does (FL-24, CB-15). | in review: PR 310 |
 | B83 | S14: a file dropped on the editor leaves it | No drop handler: Chrome opens the dropped file in the tab. | Every file dropped on the page is taken; an image is added as a pasted one is, any other file is refused with a message (FL-25). | in review: PR 310 |
 | B84 | S20: a typed size equal to a preset shows no preset | Typing 1024 x 1024 by hand leaves every preset unmarked. | The preset of that size is shown as chosen (UI-13). | in review: PR 310 |
+| B91 | S15: text's textures are never given back after a zoom | At each settled zoom every text is drawn again, and Pixi's text gives the picture drawn for the zoom before back to its pools, which keep it: 25 plain and 25 outlined texts held 120.5 MB of text textures at 92% after a visit to 394%, against 20.5 MB before it (the survey: 262 MB against 17.5 MB for 50 plain texts). | Once the text is drawn for a settled zoom or a new device pixel ratio, what the pools gained since it was last drawn is freed, as an export frees what it added (VP-26): 20.5 MB again. | in review: text textures pull request |
 
 ## The revert of the text switch (two pull requests)
 
