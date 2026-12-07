@@ -127,9 +127,14 @@ export function useCanvasInteraction({
 
   /**
    * A press the scene reports: step decides it (gesturePress.ts), with the
-   * native event's button and keys, at the viewport point Pixi gave. The
-   * handles are drawn by the Pixi scene, which commits after the DOM tree
+   * native event's button, keys and time, at the viewport point Pixi gave.
+   * The handles are drawn by the Pixi scene, which commits after the DOM tree
    * (see useLatestCallbacks): step reads every target by id, as it is now.
+   *
+   * The time is the event's own, when the input was made, on the clock of
+   * every pointer event the hook hears; never the clock at this moment. A
+   * page busy with a double-click's first press gets to the second one late
+   * (B74 in docs/reviews/bug-followups.md).
    */
   const press = useCallback((target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => {
     const ctx = inputsRef.current?.ctx;
@@ -138,7 +143,7 @@ export function useCanvasInteraction({
     dispatch({
       type: 'press',
       target,
-      at: sampleAt(viewportPoint, ctx.viewport, Date.now()),
+      at: sampleAt(viewportPoint, ctx.viewport, nativeEvent.timeStamp),
       button: nativeEvent.button,
       mods: modifiersOf(nativeEvent, isMacPlatform()),
       newItemId: crypto.randomUUID(),
@@ -161,10 +166,10 @@ export function useCanvasInteraction({
     }
   }, [dispatch, read, readPan]);
 
-  /** Where a window pointer event lands on the canvas, at this moment. */
-  const place = () => {
+  /** Where a window pointer event lands on the canvas as it is at this moment, at the event's own time (see press). */
+  const place = (event: PointerEvent) => {
     const rect = stageRef.current?.getCanvasElement()?.getBoundingClientRect() ?? null;
-    return placeOnCanvas(rect, inputsRef.current?.ctx.viewport ?? viewport, Date.now());
+    return placeOnCanvas(rect, inputsRef.current?.ctx.viewport ?? viewport, event.timeStamp);
   };
   // The release that ends a gesture activates no control (B37): the click
   // the browser derives from it comes in the same task, so the swallow lasts
@@ -197,10 +202,10 @@ export function useCanvasInteraction({
     pointerRef.current.buttons = event.buttons;
     releaseOfCancelled(event);
     const machine = read();
-    if (!listensAt(machine, Date.now())) return;
+    if (!listensAt(machine, event.timeStamp)) return;
     const pointer = pointerOf(event);
     if (rightPressedDuringGesture(machine, held, pointer)) pointerRef.current.holdMenu = true;
-    const events = eventsOfPointerMove(machine, held, pointerRef.current.own, pointer, place());
+    const events = eventsOfPointerMove(machine, held, pointerRef.current.own, pointer, place(event));
     if (machine.gesture.kind === 'pan' && events[0]?.type === 'move') {
       event.preventDefault();
     }
@@ -211,8 +216,8 @@ export function useCanvasInteraction({
     pointerRef.current.buttons = event.buttons;
     releaseOfCancelled(event);
     const machine = read();
-    if (!listensAt(machine, Date.now())) return;
-    dispatchAll(eventsOfPointerUp(machine, pointerRef.current.own.pointer, pointerOf(event), place()));
+    if (!listensAt(machine, event.timeStamp)) return;
+    dispatchAll(eventsOfPointerUp(machine, pointerRef.current.own.pointer, pointerOf(event), place(event)));
   });
 
   // A gesture whose release never arrives (released outside the window,

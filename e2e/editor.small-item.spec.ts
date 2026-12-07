@@ -3,7 +3,7 @@ import { expect, test } from './support/test';
 
 import { collectLeafNodes, createGroupedProjectDocument, createImageFixture } from './support/fixtures';
 import { openFreshEditor } from './support/startup';
-import { clickEmptyCanvas, clickItem, dragEmptyCanvas, dragHandle, dragItemTo } from './support/canvas';
+import { clickEmptyCanvas, clickItem, doubleClickItem, dragEmptyCanvas, dragHandle, dragItemTo } from './support/canvas';
 import { saveAndReadProject, uploadProject } from './support/files';
 import { hasGroupOverlay, hasShapeHandles, readState } from './support/harness';
 
@@ -19,22 +19,13 @@ async function expectSmallOnScreen(page: Page, width: number, height: number) {
 }
 
 /**
- * Two clicks on the item's centre, far enough apart for the selection handles
- * to be up before the second one, as in a double-click by hand.
- * `doubleClickItem` is quicker than that.
+ * A double-click on the item's centre whose second click comes once the
+ * selection handles are up, as in a double-click by hand: the page gets
+ * 100 ms after the first click. A plain `doubleClickItem` is quicker than
+ * that.
  */
 async function slowDoubleClickItem(page: Page, id: string) {
-  // Never pair up with an earlier click on the item.
-  await page.waitForTimeout(410);
-  await page.evaluate(async (itemId) => {
-    const api = window.__BB_TEST__;
-    if (!api?.clickItem) {
-      throw new Error('__BB_TEST__.clickItem is not available');
-    }
-    await api.clickItem(itemId);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    await api.clickItem(itemId);
-  }, id);
+  await doubleClickItem(page, id, { waitMs: 100 });
 }
 
 async function readSavedItems(page: Page) {

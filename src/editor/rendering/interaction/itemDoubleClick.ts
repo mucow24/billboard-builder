@@ -24,7 +24,7 @@ export interface ItemPress {
   itemId: string;
   /** What the press selects: the double-click drills from it when the selection has not caught up. */
   nodeId: string;
-  /** When it happened, in ms. */
+  /** When it was made, in ms: its event's `timeStamp`, not when the page got to it. */
   at: number;
   /** Where, in client (screen) pixels. */
   clientX: number;
