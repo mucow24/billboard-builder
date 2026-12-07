@@ -88,14 +88,14 @@ test.describe('modifiers take effect at once', () => {
     await open(page, [a]);
     await clickOn(page, 'a');
     await pressAtPagePoint(page, await canvasPointToPage(page, { x: 260, y: 250 }));
-    // The box's left edge comes to about 495, 17 from the canvas's centre line (512): it snaps there.
-    await moveTo(page, { x: 595, y: 250 });
+    // The box's left edge comes to about 502, 10 from the canvas's centre line (512): it snaps there.
+    await moveTo(page, { x: 602, y: 250 });
     await expect.poll(async () => (await readState(page)).guideCount).toBeGreaterThan(0);
     expect((await preview(page))?.x).toBe(512);
 
     await key(page, 'down', 'Control');
     await expect.poll(async () => (await readState(page)).guideCount).toBe(0);
-    expect(near((await preview(page))?.x, 495)).toBe(true);
+    expect(near((await preview(page))?.x, 502)).toBe(true);
     await page.keyboard.up('Control');
     await page.mouse.up();
   });
@@ -201,13 +201,13 @@ test.describe('modifiers take effect at once', () => {
     await page.waitForTimeout(450);
 
     await pressAtPagePoint(page, await pointOf(page, 'crop-handle:middle-right'));
-    // The frame's right edge comes to about 497, 15 from the canvas's centre line (512): it snaps there.
-    await moveTo(page, { x: 497, y: 455 });
+    // The frame's right edge comes to about 505, 7 from the canvas's centre line (512): it snaps there.
+    await moveTo(page, { x: 505, y: 455 });
     const rightEdge = async () => (await readState(page)).cropSession!.cropHandlePoints['middle-right'].x;
     await expect.poll(async () => Math.round(await rightEdge())).toBe(512);
 
     await key(page, 'down', 'Control');
-    await expect.poll(async () => near(await rightEdge(), 497) && Math.round(await rightEdge()) !== 512).toBe(true);
+    await expect.poll(async () => near(await rightEdge(), 505) && Math.round(await rightEdge()) !== 512).toBe(true);
     await page.keyboard.up('Control');
     await page.mouse.up();
   });

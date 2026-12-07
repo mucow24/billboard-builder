@@ -97,7 +97,8 @@ test.describe('editor image crop', () => {
     await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 100%');
 
     const after = await handleDistances(page, 'crop-full-handle');
-    expect(after.width).toBeGreaterThan(before.width * 2);
+    // From the fitted zoom (about 58%) to 100%.
+    expect(after.width).toBeGreaterThan(before.width * 1.5);
     expect(after.rotaterOffset).toBeCloseTo(before.rotaterOffset, 1);
   });
 
