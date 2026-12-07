@@ -60,6 +60,8 @@ interface PixiCanvasSceneProps {
   /** Outline of what a click at the pointer would select, or null for none. */
   hoverOutline: HoverOutline | null;
   onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
+  /** Every pointer move over the stage: its viewport point when it reached no item or control, else null. */
+  onBareCanvasMove: (viewportPoint: Point | null, pointerTarget: EventTarget | null) => void;
   /**
    * Every press on the scene: on an item, a handle, crop mode's controls or
    * the canvas. The gesture machine decides what it is for, as the editor is
@@ -93,6 +95,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       groupOverlayFrame,
       hoverOutline,
       onItemHoverChange,
+      onBareCanvasMove,
       onPress,
       onStageMouseLeave,
       onStageWheel,
@@ -151,6 +154,17 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       [onStageWheel],
     );
     const handleWheel = useBubblePhaseHandler(wheel);
+    // A move whose target is the root reached no item or control: where a
+    // generator showed too little to take it, the generator may still be
+    // what a press there selects (useBareGeneratorHover).
+    const handleMouseMove = useCallback(
+      (event: FederatedPointerEvent) =>
+        onBareCanvasMove(
+          event.target === event.currentTarget ? { x: event.global.x, y: event.global.y } : null,
+          event.nativeEvent?.target ?? null,
+        ),
+      [onBareCanvasMove],
+    );
     const handleMouseLeave = useCallback(
       () => onStageMouseLeave(),
       [onStageMouseLeave],
@@ -348,6 +362,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
           hitArea={hitArea}
           cursor="inherit"
           onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
           onWheel={handleWheel}
           onMouseLeave={handleMouseLeave}
         >

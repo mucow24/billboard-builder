@@ -24,6 +24,7 @@ import { requestFrame, useFrameFor } from '../drawOnChange';
 import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
+import { generatorShowsAt, type GeneratorAlphaMap } from '../../interaction/generatorHitMap';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
 import { PixiGeneratorContent } from './PixiGeneratorContent';
 import { PixiImageContent } from './PixiImageContent';
@@ -231,10 +232,20 @@ export const PixiItemView = memo(function PixiItemView({
     [renderBox.width, renderBox.height],
   );
 
-  const genHitArea = useMemo(
-    () => new Rectangle(0, 0, canvasWidth, canvasHeight),
-    [canvasWidth, canvasHeight],
-  );
+  // A generator takes the pointer only where it shows (generatorShowsAt), by
+  // the alpha map its content keeps of what it last drew; before its first
+  // drawing, on its whole box. Where it shows too little, a press goes to what
+  // is under it, or, with nothing there, back to it (withBareGenerator).
+  const generatorAlphaMapRef = useRef<GeneratorAlphaMap | null>(null);
+  const genHitArea = useMemo(() => {
+    const canvas = { width: canvasWidth, height: canvasHeight };
+    return {
+      contains: (x: number, y: number) => {
+        const map = generatorAlphaMapRef.current;
+        return map ? generatorShowsAt(map, canvas, { x, y }, opacity) : true;
+      },
+    };
+  }, [canvasWidth, canvasHeight, opacity]);
 
   // Polygons, wedges and arcs are hit tested exactly (`polygonHitTest`,
   // `ellipseArcHitTest`), in their own box.
@@ -291,6 +302,7 @@ export const PixiItemView = memo(function PixiItemView({
           canvasWidth={canvasWidth}
           canvasHeight={canvasHeight}
           zoom={rasterZoom}
+          alphaMapRef={generatorAlphaMapRef}
         />
       </pixiContainer>
     );

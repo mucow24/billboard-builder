@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../../document/documentDefaults';
+import { createDefaultProjectDocument, createGeneratorItem, createImageItem, createRectangleItem } from '../../document/documentDefaults';
 import type { ImageCanvasItem, ProjectDocument } from '../../document/documentTypes';
 import { createGroupNode } from '../../document/sceneGraph';
 import {
@@ -196,6 +196,38 @@ describe('step: a press on the canvas', () => {
       expect(last(results).state.drillClick).toEqual({ groupId: 'outer', itemId: 'leaf', timeMs, viewport: point, button: 0 });
       expect(last(results).state.drilldownSource).toBeNull();
     }
+  });
+});
+
+// A press that landed on nothing: a generator lets the pointer through where
+// it shows too little (its Pixi hit area), and with nothing under it there
+// the press comes back to it.
+describe('step: a press on the canvas over a generator', () => {
+  const generator = { ...createGeneratorItem('scanlines', 800, 600), id: 'scan' };
+  const doc = docOf([bottom, generator]);
+  const blank = { x: 600, y: 500 };
+
+  it('goes to the top-most generator whose box holds it, as a press on the generator would', () => {
+    const ctx = ctxOf(doc, [], 1, 'select');
+    const [bare] = playPure(ctx, [press(ctx, surface, blank, LEFT_PRESS)], IDLE_STATE);
+    const [direct] = playPure(ctx, [press(ctx, itemTarget('scan'), blank, LEFT_PRESS)], IDLE_STATE);
+    expect(bare.effects).toEqual([{ kind: 'select', nodeId: 'scan' }]);
+    expect(bare.state).toEqual(direct.state);
+  });
+
+  it('does not go to a locked generator, nor to one off the point, nor under another tool', () => {
+    const locked = docOf([bottom, { ...generator, locked: true }]);
+    const lockedCtx = ctxOf(locked, [], 1, 'select');
+    const [onLocked] = playPure(lockedCtx, [press(lockedCtx, surface, blank, LEFT_PRESS)], IDLE_STATE);
+    expect(onLocked.state.gesture).toMatchObject({ kind: 'pending-marquee' });
+
+    const ctx = ctxOf(doc, [], 1, 'select');
+    const [offCanvas] = playPure(ctx, [press(ctx, surface, { x: 900, y: 500 }, LEFT_PRESS)], IDLE_STATE);
+    expect(offCanvas.state.gesture).toMatchObject({ kind: 'pending-marquee' });
+
+    const rectangleTool = ctxOf(doc, [], 1, 'rectangle');
+    const [drawing] = playPure(rectangleTool, [press(rectangleTool, surface, blank, LEFT_PRESS)], IDLE_STATE);
+    expect(drawing.state.gesture).toMatchObject({ kind: 'create' });
   });
 });
 
