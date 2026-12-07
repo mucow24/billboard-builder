@@ -879,6 +879,8 @@ describe('5. Font menu and weight submenu', () => {
   }
   const list = () => screen.queryByRole('listbox', { name: 'All fonts' });
   const submenu = () => screen.queryByRole('listbox', { name: 'Barlow weights' });
+  /** The menu's filter field: its first stop, which has the focus when it opens. */
+  const search = () => screen.getByRole('textbox', { name: 'Search fonts' });
 
   it('Tab on the trigger, menu open: goes to the first stop; focus leaving the control closes', async () => {
     const user = userEvent.setup();
@@ -888,7 +890,7 @@ describe('5. Font menu and weight submenu', () => {
     expect(list()).toBeInTheDocument();
     focus(trigger);
     await user.tab();
-    expect(button('All fonts')).toHaveFocus();
+    expect(search()).toHaveFocus();
     focus(button('After'));
     expect(list()).toBeNull();
   });
@@ -897,6 +899,10 @@ describe('5. Font menu and weight submenu', () => {
     const user = userEvent.setup();
     const { trigger } = renderPicker();
     await user.click(trigger);
+    expect(search()).toHaveFocus();
+    await user.tab();
+    expect(button('All fonts')).toHaveFocus();
+    await user.tab();
     expect(list()).toHaveFocus();
     await user.tab();
     expect(list()).toBeNull();
@@ -907,8 +913,7 @@ describe('5. Font menu and weight submenu', () => {
     const user = userEvent.setup();
     const { trigger } = renderPicker();
     await user.click(trigger);
-    await user.tab({ shift: true });
-    expect(button('All fonts')).toHaveFocus();
+    expect(search()).toHaveFocus();
     await user.tab({ shift: true });
     expect(list()).toBeNull();
     expect(trigger).toHaveFocus();
@@ -928,7 +933,15 @@ describe('5. Font menu and weight submenu', () => {
     const user = userEvent.setup();
     const { trigger } = renderPicker();
     await user.click(trigger);
-    await user.keyboard('{ArrowDown}{ArrowLeft}');
+    // From the filter field: Down to the family, Enter opens its weights.
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(submenu()).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(submenu()).toBeNull();
+    expect(search()).toHaveFocus();
+    // From the list.
+    focus(list()!);
+    await user.keyboard('{ArrowLeft}');
     expect(submenu()).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(submenu()).toBeNull();
@@ -940,7 +953,7 @@ describe('5. Font menu and weight submenu', () => {
     await user.keyboard('{Escape}');
     expect(list()).toBeNull();
     expect(trigger).toHaveFocus();
-    expect(escapesTaken).toEqual([true, true]);
+    expect(escapesTaken).toEqual([true, true, true]);
   });
 
   it('Click outside: a press outside the control, menu and submenu closes, without moving focus', async () => {
@@ -999,13 +1012,14 @@ describe('5. Font menu and weight submenu', () => {
     expect(list()).toBeInTheDocument();
   });
 
-  it('Opening by keyboard: Enter, Space, ArrowDown or ArrowUp; the list takes the focus', async () => {
+  it('Opening by keyboard: Enter, Space, ArrowDown or ArrowUp; the filter field takes the focus', async () => {
     const user = userEvent.setup();
     const { trigger } = renderPicker();
     for (const key of ['{Enter}', ' ', '{ArrowDown}', '{ArrowUp}']) {
       focus(trigger);
       await user.keyboard(key);
-      expect(list()).toHaveFocus();
+      expect(list()).toBeInTheDocument();
+      expect(search()).toHaveFocus();
       await user.keyboard('{Escape}');
     }
   });

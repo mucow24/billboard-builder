@@ -22,9 +22,12 @@ import { hasOutlineOrShadow } from './pixiTextLayers';
  *   overlaps itself at its joins);
  * - a text with an outline, a line through or under it, or tags (fragments
  *   and their lines).
+ *
+ * An item at Opacity 0 keeps plain alpha too: Pixi draws nothing of it.
  */
 export function fadesAsOne(item: CanvasItem): boolean {
-  if (item.opacity >= 1) return false;
+  // At 0 the container's alpha is what lets Pixi skip the item altogether.
+  if (item.opacity <= 0 || item.opacity >= 1) return false;
   switch (item.kind) {
     case 'text':
       return hasOutlineOrShadow(item) || hasTextDecoration(item) || parseRichText(item.text).hasMarkup;

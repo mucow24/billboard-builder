@@ -14,7 +14,7 @@ import {
 } from './support/fixtures';
 import { openFreshEditor, waitForBundledFonts } from './support/startup';
 import { clickEmptyCanvas, clickItem, dragHandle } from './support/canvas';
-import { clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
+import { addGenerator, clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
 import { saveAndReadProject, uploadFont, uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
@@ -72,51 +72,61 @@ async function rectanglePosition(page: Page, id: string) {
 }
 
 test.describe('editor properties flows', () => {
-  test('PI-01 PI-05 shows the empty state and updates shared opacity for multi-selection', async ({
+  test('PI-01 PI-05 shows the empty state, then one Opacity for a text, a shape, a line, a generator and an image together', async ({
     page,
   }) => {
-    // EB/E2E-4: two images, the kind with an Opacity setting (shapes have
-    // none), at different opacities, so the edit sets one shared value.
-    const first = createImageFixture({
-      id: 'multi-opacity-first',
-      name: 'Multi Opacity First',
-      x: 140,
-      y: 160,
-      width: 160,
-      height: 90,
-      opacity: 1,
-    });
-    const second = createImageFixture({
-      id: 'multi-opacity-second',
-      name: 'Multi Opacity Second',
-      x: 360,
-      y: 210,
-      width: 180,
-      height: 101,
-      opacity: 0.8,
-    });
+    // Every kind of item has the one Opacity, first in the panel; here at
+    // different opacities, so the field reads Mixed and the edit sets one value.
+    const items = [
+      createRectangleFixture({ id: 'opacity-rect', x: 140, y: 160, width: 160, height: 90, opacity: 1 }),
+      createTextFixture({ id: 'opacity-text', x: 360, y: 160, width: 260, height: 96, opacity: 0.8 }),
+      createLineFixture({ id: 'opacity-line', x: 140, y: 420, startX: 140, startY: 420, endX: 420, endY: 460, width: 280, height: 40, opacity: 0.6 }),
+      createImageFixture({ id: 'opacity-image', x: 560, y: 380, width: 160, height: 90, opacity: 0.7 }),
+    ];
 
     await openFreshEditor(page);
     await openPropertiesTab(page);
     await expect(page.getByText('Nothing selected')).toBeVisible();
 
-    await uploadProject(page, createProjectDocument([first, second]), 'properties-multi.json');
-    await clickItem(page, 'multi-opacity-first');
-    await clickItem(page, 'multi-opacity-second', { shiftKey: true });
+    await uploadProject(page, createProjectDocument(items), 'properties-opacity.json');
+    // A new generator lands on top, selected; Layers adds the rest to it.
+    await addGenerator(page, 'Scanlines');
+    const [generatorId] = (await readState(page)).selectedNodeIds;
+    await openLayersTab(page);
+    for (const item of items) {
+      await page.getByTestId(`layers-row-${item.id}`).click({ modifiers: ['Shift'] });
+    }
     await openPropertiesTab(page);
 
-    await expect(page.getByRole('heading', { name: '2 items selected' })).toBeVisible();
-    const opacity = page.getByRole('spinbutton', { name: 'Opacity' });
+    await expect(page.getByRole('heading', { name: '5 items selected' })).toBeVisible();
+    const appearance = page.locator('[data-section="appearance"]');
+    const opacity = appearance.getByRole('spinbutton', { name: 'Opacity' });
     await expect(opacity).toHaveValue('');
     await opacity.fill('0.4');
     await opacity.press('Enter');
     await expect(opacity).toHaveValue('0.4');
 
-    const savedProject = await saveAndReadProject(page);
-    expect(savedProject.nodes).toEqual([
-      expect.objectContaining({ id: 'multi-opacity-first', opacity: 0.4 }),
-      expect.objectContaining({ id: 'multi-opacity-second', opacity: 0.4 }),
-    ]);
+    const opacities = async () =>
+      Object.fromEntries(
+        ((await saveAndReadProject(page)).nodes as Array<{ id: string; opacity: number }>).map((node) => [node.id, node.opacity]),
+      );
+    expect(await opacities()).toEqual({
+      'opacity-rect': 0.4,
+      'opacity-text': 0.4,
+      'opacity-line': 0.4,
+      'opacity-image': 0.4,
+      [generatorId]: 0.4,
+    });
+
+    // One undo step for the edit, across every item.
+    await page.keyboard.press('ControlOrMeta+z');
+    expect(await opacities()).toEqual({
+      'opacity-rect': 1,
+      'opacity-text': 0.8,
+      'opacity-line': 0.6,
+      'opacity-image': 0.7,
+      [generatorId]: 1,
+    });
   });
 
   test('UI-11 the font field shows a long font name whole (B78)', async ({ page }) => {
@@ -748,6 +758,7 @@ test.describe('editor properties flows', () => {
     await clickItem(page, 'slider-rect');
     await openPropertiesTab(page);
     await expect(inspector.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
+    await expectSliders(page, 'Appearance', ['Opacity']);
     await expectSliders(page, 'Stroke', ['Width']);
     await expectSliders(page, 'Geometry', ['Rotation', 'Corner radius']);
     await expectSliders(page, 'Blur', ['Radius']);
@@ -757,6 +768,7 @@ test.describe('editor properties flows', () => {
     await clickItem(page, 'slider-text');
     await openPropertiesTab(page);
     await expect(inspector.getByRole('heading', { name: 'Text' })).toBeVisible();
+    await expectSliders(page, 'Appearance', ['Opacity']);
     await expectSliders(page, 'Text', ['Size']);
     await expect(page.getByRole('slider', { name: 'Size', exact: true })).toHaveAttribute('step', '1');
     await expect(page.getByRole('spinbutton', { name: 'Size value', exact: true })).toHaveAttribute('step', '1');
@@ -767,7 +779,7 @@ test.describe('editor properties flows', () => {
     await clickItem(page, 'slider-image');
     await openPropertiesTab(page);
     await expect(inspector.getByText('Slider Image')).toBeVisible();
-    await expectSliders(page, 'Image', ['Opacity']);
+    await expectSliders(page, 'Appearance', ['Opacity']);
     await expectSliders(page, 'Geometry', ['Rotation']);
   });
 

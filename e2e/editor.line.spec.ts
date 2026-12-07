@@ -250,7 +250,7 @@ test.describe('line flows', () => {
     await openPropertiesTab(page);
     const properties = page.getByTestId('properties-tab-body');
 
-    await test.step('PI-08a shows Stroke, then Line (open), and neither Fill nor Polygon nor Closed', async () => {
+    await test.step('PI-08a shows Appearance, Stroke, then Line (open), and neither Fill nor Polygon nor Closed', async () => {
       await expect(properties.getByRole('button', { name: 'Line', exact: true })).toHaveAttribute(
         'aria-expanded',
         'true',
@@ -258,7 +258,7 @@ test.describe('line flows', () => {
       const sectionKeys = await properties
         .locator('[data-section]')
         .evaluateAll((sections) => sections.map((section) => section.getAttribute('data-section')));
-      expect(sectionKeys.slice(0, 2)).toEqual(['stroke', 'line']);
+      expect(sectionKeys.slice(0, 3)).toEqual(['appearance', 'stroke', 'line']);
       expect(sectionKeys).not.toContain('fill');
       expect(sectionKeys).not.toContain('polygon');
       await expect(page.getByRole('button', { name: 'Toggle gradient' })).toHaveCount(0);

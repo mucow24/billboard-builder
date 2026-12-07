@@ -611,3 +611,34 @@
   left: 0;
   z-index: 10;
 }
+
+/* The filter at the top of the font menu, above what scrolls. */
+.font-menu-filter {
+  width: 100%;
+  height: var(--font-menu-row-height);
+  margin-bottom: 3px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-base);
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.font-menu-filter::placeholder {
+  color: var(--text-disabled);
+}
+
+.font-menu-filter:focus-visible {
+  outline: 2px solid var(--blue-a85);
+  outline-offset: -2px;
+}
+
+.font-menu-no-match {
+  margin: 0;
+  padding: 0 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-style: italic;
+  line-height: var(--font-menu-row-height);
+}
