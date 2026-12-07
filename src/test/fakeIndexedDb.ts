@@ -86,11 +86,19 @@ export function quotaExceeded(message = 'Quota exceeded.'): Error {
 
 /**
  * Makes the `request` requests of the fake IndexedDB fail, where `fault` says,
- * as storage does when it is full, gone or unreadable: the request throws,
- * which aborts its transaction, and the service using it meets the failure
- * as it would in a browser. A failure is put here, under the persistence
- * services, never on them (B66): they run as they do in the app. Undone by
- * `vi.restoreAllMocks()`, or by the returned spy's `mockRestore()`.
+ * standing in for storage that is full, gone or unreadable. A failure is put
+ * here, under the persistence services, never on them (B66): they run as they
+ * do in the app. Undone by `vi.restoreAllMocks()`, or by the returned spy's
+ * `mockRestore()`.
+ *
+ * What it does is not quite what a browser does. The request throws when it
+ * is made, so a request made in the transaction's own callback fails that
+ * transaction with the given error, through `runTransaction`'s thrown-error
+ * path. A browser out of quota fails later, by aborting the transaction with
+ * `transaction.error` set: the other path. And a request made from another
+ * request's `onsuccess` throws inside an event handler, which aborts the
+ * transaction with an AbortError rather than the given error: fail an earlier
+ * request of that transaction instead.
  */
 export function failStorage(request: StoreRequest, fault: StorageFault = {}) {
   const original = FakeIDBObjectStore.prototype[request] as (this: IDBObjectStore, ...args: unknown[]) => unknown;

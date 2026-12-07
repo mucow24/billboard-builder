@@ -141,6 +141,22 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(3);
   });
 
+  // The rule matches the chained form by the spied object's name. These shapes
+  // get past it; the row shows the limit rather than hiding it.
+  it('does not report a stub kept in a variable, written as an implementation, or on an object of another name', async () => {
+    const code = [
+      "import { vi } from 'vitest';",
+      '',
+      "const save = vi.spyOn(defaultCanvasPersistenceService, 'save');",
+      "save.mockRejectedValueOnce(new Error('full'));",
+      "vi.spyOn(defaultCanvasPersistenceService, 'save').mockImplementation(() => Promise.reject(new Error('full')));",
+      "vi.spyOn(library, 'save').mockResolvedValue(undefined);",
+      '',
+    ].join('\n');
+    const ruleIds = await ruleIdsFor(code, 'src/editor/actions/documentLibrary.test.ts');
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(0);
+  });
+
   // The list may only shrink: a file that mocks Pixi no more leaves it.
   it('lists only files that still mock Pixi', async () => {
     const { pixiMockFiles } = await loadLintConfig();
