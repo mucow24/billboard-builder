@@ -17,6 +17,7 @@ import {
 } from './itemFilterSettings';
 import { fadesAsOne } from './itemFade';
 import { PixiTextContent } from './PixiTextContent';
+import { textContentKey } from './textContentKey';
 import { CombinedTextLayers } from './CombinedTextLayers';
 import { hasOutlineOrShadow } from './pixiTextLayers';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
@@ -282,10 +283,12 @@ export const PixiItemView = memo(function PixiItemView({
       ? getTextFontRegistrationCount(item.fontFamily, usesBold(item), mayUseEmojiFallback(item.text))
       : 0,
   );
+  // Keyed on what the text draws, not where: a drag lays it out no more.
+  const textKey = item.kind === 'text' ? textContentKey(item) : null;
   const textHitArea = useMemo(
     () => (item.kind === 'text' ? { contains: textItemHitTest(item, canvasTextMeasure()) } : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontRegistrations: the same item measures differently once its fonts are in.
-    [item, fontRegistrations],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- textKey stands for item, in the item's own frame; fontRegistrations: the same item measures differently once its fonts are in.
+    [textKey, fontRegistrations],
   );
 
   // Generators render a full-canvas pattern at origin (different layout from other items).

@@ -14,9 +14,12 @@ export interface TextHitRect {
 
 /**
  * The band of each line that draws something, in the item's own box: from the
- * line's left end across its width, and from its top down by a line's height
- * or the font size, whichever is more (glyphs stand a font size tall whatever
- * the spacing of the lines). Blank lines draw nothing and give no band.
+ * line's left end across its width, a line's height or the font size tall,
+ * whichever is more (glyphs stand about a font size tall however the lines
+ * are spaced), centred on the middle of the line's box, where its glyphs are
+ * centred (`capCentredBaseline`). A line height of 0 or below puts that middle
+ * at or above the line's top: its box reaches up from there. Blank lines draw
+ * nothing and give no band.
  */
 export function textLineHitRects(
   layout: Pick<TextLayout, 'lines' | 'lineHeight'>,
@@ -25,7 +28,12 @@ export function textLineHitRects(
   const height = Math.max(Math.abs(layout.lineHeight), fontSize);
   return layout.lines
     .filter((line) => line.fragments.length > 0 && line.width > 0)
-    .map((line) => ({ x: line.left, y: line.top, width: line.width, height }));
+    .map((line) => ({
+      x: line.left,
+      y: line.top + layout.lineHeight / 2 - height / 2,
+      width: line.width,
+      height,
+    }));
 }
 
 function rectContains(rect: TextHitRect, x: number, y: number) {

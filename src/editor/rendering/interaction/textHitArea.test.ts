@@ -4,6 +4,7 @@ import { createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { fakeMeasurer } from '../../../test/svgExportFakes';
 import { layoutText } from '../../text/layoutText';
+import { capCentredBaseline } from '../../text/textBaseline';
 import { textHitTest, textItemHitTest, textLineHitRects } from './textHitArea';
 
 // The fake measure: 10 px a character. Lines 20 px apart (font size 10, line height 2).
@@ -32,14 +33,54 @@ describe('textLineHitRects', () => {
     ]);
   });
 
-  it('follows the alignment, and is a font size tall when the lines are closer than that', () => {
+  it('follows the alignment, and is a font size tall, centred on the line box, when the lines are closer than that', () => {
     const item = text({ text: 'aa\nbbbb', align: 'right', lineHeight: 0.5 });
     const rects = textLineHitRects(layoutText(item, { width: 100, height: 30 }, fakeMeasurer), item.fontSize);
 
+    // Line boxes 5 tall at 0 and 5: their middles at 2.5 and 7.5.
     expect(rects).toEqual([
-      { x: 80, y: 0, width: 20, height: 10 },
-      { x: 60, y: 5, width: 40, height: 10 },
+      { x: 80, y: -2.5, width: 20, height: 10 },
+      { x: 60, y: 2.5, width: 40, height: 10 },
     ]);
+  });
+
+  // The glyphs of a line are centred on the middle of its line box: its
+  // baseline is half the line height and a cap height below its top
+  // (`capCentredBaseline`). A measure that places the first baseline so,
+  // with caps 7 tall at font size 10.
+  const CAP_HEIGHT = 7;
+  const centredMeasure = {
+    ...fakeMeasurer,
+    firstBaseline: (item: TextCanvasItem) => capCentredBaseline(item.fontSize * item.lineHeight, CAP_HEIGHT),
+  };
+
+  it.each([
+    ['-1, stacking the lines upward', -1],
+    ['0, every line on the first', 0],
+    ['0.5', 0.5],
+    ['2', 2],
+  ])('holds the capitals of every line at line height %s, and no more than a font size around them', (_, lineHeight) => {
+    const item = text({ text: 'aa\nbb\ncc', lineHeight: lineHeight as number });
+    const layout = layoutText(item, { width: 100, height: 30 }, centredMeasure);
+    const rects = textLineHitRects(layout, item.fontSize);
+
+    expect(rects).toHaveLength(3);
+    layout.lines.forEach((line, index) => {
+      const capsTop = line.baseline - CAP_HEIGHT;
+      expect(rects[index].y).toBeLessThanOrEqual(capsTop);
+      expect(rects[index].y + rects[index].height).toBeGreaterThanOrEqual(line.baseline);
+      expect(rects[index].height).toBe(Math.max(Math.abs(item.fontSize * item.lineHeight), item.fontSize));
+    });
+  });
+
+  it('reaches upward from the box for lines stacked upward, and not below the first line', () => {
+    // Line height -1: lines 10 apart going up, their middles at -5, -15, -25.
+    const item = text({ text: 'aa\nbb\ncc', lineHeight: -1 });
+    const contains = textItemHitTest(item, centredMeasure);
+
+    expect(contains(5, -25)).toBe(true);
+    expect(contains(5, -31)).toBe(false);
+    expect(contains(5, 31)).toBe(false);
   });
 });
 

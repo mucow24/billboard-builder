@@ -41,6 +41,7 @@ import type { SeeThroughGradient } from './textGradient';
 import { useCanvasImage, useOwned } from './useCanvasTexture';
 import { useColourStrips } from './useGradientStrip';
 import { rasteriseVectorOutline } from './vectorOutlineImage';
+import { textContentKey } from './textContentKey';
 
 // ---------------------------------------------------------------------------
 // Underline and strikethrough
@@ -144,7 +145,6 @@ function RichTextShadow({
 // ---------------------------------------------------------------------------
 
 /** The item as its texts are drawn: where it is and how it is turned play no part (the item view places it). */
-const textContentKey = (item: TextCanvasItem) => JSON.stringify({ ...item, x: 0, y: 0, rotation: 0 });
 
 /** Whether a layer of a text item is one of its outline's Pixi texts (`buildTextLayers`, `buildRichTextFragments`). */
 const isStrokeLayer = (layer: PixiTextLayer) => layer.key === 'stroke' || layer.key.startsWith('stroke:');
