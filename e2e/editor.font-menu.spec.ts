@@ -644,4 +644,46 @@ test.describe('font menu', () => {
     await expect(trigger(page)).toHaveText('Testfont Display');
     await expect(menu(page)).toHaveCount(0);
   });
+
+  // B95: under a control near the bottom of the window the menu opened
+  // downward anyway and ran off the page.
+  test('FL-29 opens above a font control too near the bottom of the window, and stays wholly in it', async ({ page }) => {
+    await openEditorWithSelectedText(page);
+    await waitForBundledFonts(page);
+    // A window that leaves 100 px under the font control: too little for the list.
+    const before = (await trigger(page).boundingBox())!;
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: Math.round(before.y + before.height + 100) });
+    const control = (await trigger(page).boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(control.y + control.height).toBeLessThanOrEqual(viewport.height);
+    await trigger(page).click();
+
+    // The menu is above the control, its bottom on the control's top, and wholly in the window.
+    const popover = page.locator('.font-family-picker-popover');
+    const menuBox = (await popover.boundingBox())!;
+    expect(menuBox.y).toBeGreaterThanOrEqual(0);
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(control.y + 2);
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+
+    // Its headers still stay at the top of the list as it scrolls.
+    const scroller = page.getByTestId('font-family-picker-scroller');
+    await scroller.evaluate((element) => {
+      element.scrollTop = 1500;
+    });
+    const scrollerBox = (await scroller.boundingBox())!;
+    const pinnedBox = (await section(page, 'all').locator('.font-menu-section-toggle').boundingBox())!;
+    expect(Math.abs(pinnedBox.y - scrollerBox.y)).toBeLessThan(1);
+
+    // A family's weights open beside it, wholly in the window too.
+    const family = allFonts(page).getByRole('option', { name: 'Barlow', exact: true });
+    await family.scrollIntoViewIfNeeded();
+    await family.hover();
+    await expect(submenu(page)).toBeVisible();
+    const submenuBox = (await submenu(page).boundingBox())!;
+    expect(submenuBox.x + submenuBox.width).toBeLessThanOrEqual(menuBox.x);
+    expect(submenuBox.y).toBeGreaterThanOrEqual(0);
+    expect(submenuBox.y + submenuBox.height).toBeLessThanOrEqual(viewport.height);
+    await submenu(page).getByRole('option', { name: 'Barlow Bold' }).click();
+    await expect(trigger(page)).toHaveText('Barlow Bold');
+  });
 });
