@@ -138,6 +138,8 @@ function finish(state: GestureState, session: InteractionSession, pointer: Point
       return next(done, [
         { kind: 'add-item', item: commit.item },
         { kind: 'set-tool', tool: commit.nextTool },
+        // Typing goes into the new text's box, not to the tool keys.
+        ...(commit.item.kind === 'text' ? [{ kind: 'edit-text' as const, itemId: commit.item.id, selectAll: true }] : []),
       ]);
     case 'marquee':
       // Always, even when the selection already matches: something else

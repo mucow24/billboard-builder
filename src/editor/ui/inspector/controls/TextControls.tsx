@@ -1,4 +1,7 @@
+import { useRef } from 'react';
+
 import { useHistoryInteraction } from '../../../state/useHistoryInteraction';
+import { useTextEditFocus } from '../../useTextEditFocus';
 import { FieldShell } from './FieldShell';
 
 interface TextInputProps {
@@ -27,6 +30,10 @@ export function TextInput({
   // typing (the canvas shortcuts leave text fields alone), so they happen
   // inside the session too.
   const { start: startTyping, end: endTyping } = useHistoryInteraction();
+  // The one multi-line box is the text's own: the canvas sends the focus here
+  // for a text just made or double-clicked.
+  const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  useTextEditFocus(boxRef);
 
   function handleChange(nextValue: string) {
     startTyping();
@@ -42,11 +49,12 @@ export function TextInput({
     >
       {multiline ? (
         <textarea
+          ref={boxRef}
           aria-label={label}
           className="inspector-field-control"
           disabled={disabled}
+          rows={6}
           value={displayedValue}
-          wrap="off"
           onBlur={endTyping}
           onChange={(event) => handleChange(event.target.value)}
         />

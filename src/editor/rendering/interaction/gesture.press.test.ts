@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../../document/documentDefaults';
+import { createDefaultProjectDocument, createImageItem, createRectangleItem, createTextItem } from '../../document/documentDefaults';
 import type { ImageCanvasItem, ProjectDocument } from '../../document/documentTypes';
 import { createGroupNode } from '../../document/sceneGraph';
 import {
@@ -249,6 +249,20 @@ describe('step: an item\'s double-click', () => {
     }
     const shown = last(playPure(pictureSelected, doubleClick(pictureSelected, itemTarget('picture'), { x: 400, y: 375 }, 1), IDLE_STATE));
     expect(shown.state.crop?.itemId).toBe('picture');
+  });
+
+  it('sends the focus to a text\'s box in the panel, the caret at the end; not for a locked text', () => {
+    const words = createTextItem({ id: 'words', x: 100, y: 100, width: 300, height: 80 });
+    const wordsCtx = ctxOf(docOf([words]), ['words'], 1, 'select');
+    const result = last(playPure(wordsCtx, doubleClick(wordsCtx, itemTarget('words'), { x: 200, y: 140 }, 1), IDLE_STATE));
+    expect(result.effects).toEqual([
+      { kind: 'select', nodeId: 'words' },
+      { kind: 'edit-text', itemId: 'words', selectAll: false },
+    ]);
+
+    const lockedCtx = ctxOf(docOf([{ ...words, locked: true }]), ['words'], 1, 'select');
+    const locked = last(play(lockedCtx, doubleClick(lockedCtx, itemTarget('words'), { x: 200, y: 140 }, 1), IDLE_STATE));
+    expect(locked.effects).toEqual([]);
   });
 
   it('does nothing in crop mode', () => {

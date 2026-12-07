@@ -231,6 +231,12 @@ export type GestureEffect =
   | { kind: 'update-item'; itemId: string; changes: Partial<CanvasItem> }
   | { kind: 'update-items'; updates: Array<{ itemId: string; changes: Partial<CanvasItem> }> }
   | { kind: 'add-item'; item: CanvasItem }
+  /**
+   * The text's Text content box in the Properties panel takes the focus: a
+   * text just made, its words selected; a text double-clicked, the caret at
+   * the end. The canvas does no editing of its own.
+   */
+  | { kind: 'edit-text'; itemId: string; selectAll: boolean }
   | { kind: 'set-tool'; tool: CanvasTool }
   | { kind: 'set-pan'; pan: Point }
   /** The Zoom tool's click: one step about a viewport point. */

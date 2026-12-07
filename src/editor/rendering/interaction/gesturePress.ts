@@ -444,7 +444,8 @@ export function press(state: GestureState, event: PressEvent, ctx: GestureContex
  * An item's double-click, `first` its first press. It drills one level into
  * the item's group, from the selection or from what the first press selects
  * when that is the item itself; on a selected image that is neither locked nor
- * hidden, it enters crop mode. In crop mode it does nothing.
+ * hidden, it enters crop mode; on a text that is not locked, it sends the
+ * focus to the text's box in the Properties panel. In crop mode it does nothing.
  */
 function doubleClickItem(state: GestureState, itemId: string, first: ItemPress | null, ctx: GestureContext): StepResult {
   if (state.crop) {
@@ -469,6 +470,14 @@ function doubleClickItem(state: GestureState, itemId: string, first: ItemPress |
   const item = ctx.scene.orderedItems.find((entry) => entry.id === itemId);
   if (effectiveSelectedNodeId === itemId && item?.kind === 'image' && !isItemLocked(item, ctx) && !item.hidden) {
     return enterCrop({ ...state, drilldownSource: null }, itemId, ctx);
+  }
+  // A text is edited in the Properties panel: the double-click selects it and
+  // sends the focus to its Text content box.
+  if (effectiveSelectedNodeId === itemId && item?.kind === 'text' && !isItemLocked(item, ctx)) {
+    return result(state, [
+      { kind: 'select', nodeId: itemId },
+      { kind: 'edit-text', itemId, selectAll: false },
+    ]);
   }
   return unchanged(state);
 }
