@@ -9,9 +9,24 @@ import { translateItem } from './translateItem';
 
 export const DUPLICATE_ITEM_OFFSET = 24;
 
+/** A group that fades as one picture (`groupFadesAsOne`), with its opacity. */
+export interface FadedGroup {
+  id: string;
+  opacity: number;
+}
+
 export interface FlattenedLeafNode {
   item: CanvasItem;
+  /**
+   * The opacity the item is drawn at by itself: its own times that of each
+   * group around it that does not fade as one. A group that fades as one
+   * applies its opacity once, to the picture of all its children.
+   */
   effectiveOpacity: number;
+  /** What the user sees: the item's opacity times that of every group around it. */
+  visibleOpacity: number;
+  /** The groups around the item that fade as one, outermost first. */
+  fadedGroups: FadedGroup[];
   selectableNodeId: string;
   groupPath: string[];
 }
@@ -119,38 +134,62 @@ export function getNodeIds(nodes: CanvasNode[]): string[] {
   return ids;
 }
 
-export function flattenVisibleLeafNodes(
-  nodes: CanvasNode[],
-  parentOpacity = 1,
-  selectableGroupId?: string,
-  groupPath: string[] = []
-): FlattenedLeafNode[] {
-  const flattened: FlattenedLeafNode[] = [];
+/**
+ * Whether a group's opacity fades it as one picture: its children drawn as at
+ * 1, then that picture made see-through, as SVG's `<g opacity>` does. Faded
+ * one by one, children that overlap show through each other; a group of one
+ * visible leaf looks the same either way and keeps the cheaper path. At 1 and
+ * at 0 there is nothing to fade.
+ */
+export function groupFadesAsOne(group: GroupNode): boolean {
+  if (group.opacity <= 0 || group.opacity >= 1) return false;
+  let visibleLeaves = 0;
+  const count = (nodes: CanvasNode[]): boolean =>
+    nodes.some((node) => {
+      if (node.hidden) return false;
+      if (isGroupNode(node)) return count(node.children);
+      visibleLeaves += 1;
+      return visibleLeaves >= 2;
+    });
+  return count(group.children);
+}
 
-  for (const node of nodes) {
-    if (isGroupNode(node)) {
+/** The visible leaves, back to front, each with the opacities it is drawn at. */
+export function flattenVisibleLeafNodes(nodes: CanvasNode[]): FlattenedLeafNode[] {
+  const flattened: FlattenedLeafNode[] = [];
+  const visit = (
+    current: CanvasNode[],
+    drawnOpacity: number,
+    visibleOpacity: number,
+    fadedGroups: FadedGroup[],
+    selectableGroupId: string | undefined,
+    groupPath: string[]
+  ) => {
+    for (const node of current) {
       if (node.hidden) continue;
-      flattened.push(
-        ...flattenVisibleLeafNodes(
+      if (isGroupNode(node)) {
+        const fades = groupFadesAsOne(node);
+        visit(
           node.children,
-          parentOpacity * node.opacity,
+          fades ? drawnOpacity : drawnOpacity * node.opacity,
+          visibleOpacity * node.opacity,
+          fades ? [...fadedGroups, { id: node.id, opacity: node.opacity }] : fadedGroups,
           selectableGroupId ?? node.id,
           [...groupPath, node.id]
-        )
-      );
-      continue;
+        );
+        continue;
+      }
+      flattened.push({
+        item: node,
+        effectiveOpacity: drawnOpacity * node.opacity,
+        visibleOpacity: visibleOpacity * node.opacity,
+        fadedGroups,
+        selectableNodeId: selectableGroupId ?? node.id,
+        groupPath,
+      });
     }
-    if (node.hidden) {
-      continue;
-    }
-    flattened.push({
-      item: node,
-      effectiveOpacity: parentOpacity * node.opacity,
-      selectableNodeId: selectableGroupId ?? node.id,
-      groupPath,
-    });
-  }
-
+  };
+  visit(nodes, 1, 1, [], undefined, []);
   return flattened;
 }
 

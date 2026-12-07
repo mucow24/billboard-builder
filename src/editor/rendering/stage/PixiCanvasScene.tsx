@@ -168,6 +168,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     const sceneItems = cropMode
       ? renderedItems.filter((item) => item.id !== cropMode.itemId)
       : renderedItems;
+    const croppedRenderable = cropMode ? renderedItems.find((item) => item.id === cropMode.itemId) : undefined;
 
     // --- Drawing callbacks ------------------------------------------------
     const canvasWidth = doc.canvas.width;
@@ -390,6 +391,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
                   key={contextRestores}
                   fullImageItem={cropMode.fullImageItem}
                   previewItem={cropMode.previewItem}
+                  opacity={croppedRenderable?.visibleOpacity ?? cropMode.previewItem.opacity}
                   rasterZoom={rasterZoom}
                   devicePixelRatio={devicePixelRatio}
                 />

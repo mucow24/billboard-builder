@@ -61,6 +61,7 @@ function containerProps(root: HTMLElement) {
     x: number;
     y: number;
     rotation: number;
+    hitArea: { contains(x: number, y: number): boolean };
   };
 }
 
@@ -89,7 +90,7 @@ describe('PixiItemView of a broken image', () => {
     expect(containerProps(render(view(imageItem({ opacity: 0 }))).container).alpha).toBe(1);
   });
 
-  it('draws the marker at full strength inside a group at opacity 0: groups have no container, their opacity is in the item opacity', () => {
+  it('draws the marker at full strength inside a group at opacity 0: a group at 0 fades nothing as one, its opacity is in the item opacity', () => {
     setBroken(true);
     const group = { ...createGroupNode([createImageItem({ src: '/logo.png', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 })]), opacity: 0 };
     const [item] = buildRenderableCanvasItems({ ...createDefaultProjectDocument(), nodes: [group] }, []);
@@ -182,7 +183,13 @@ describe('PixiItemView of a text', () => {
   // shrunk whole, so below 100% they are shown as one picture of them all.
   it('shows an outlined or shadowed text as one picture of its layers only below 100%', () => {
     const textItem = (overrides: Parameters<typeof createTextItem>[0]) =>
-      ({ ...createTextItem({ text: 'Hello', ...overrides }), groupPath: [], selectableNodeId: 'text' }) as RenderableCanvasItem;
+      ({
+        ...createTextItem({ text: 'Hello', ...overrides }),
+        groupPath: [],
+        selectableNodeId: 'text',
+        visibleOpacity: 1,
+        fadedGroups: [],
+      }) as RenderableCanvasItem;
     const pictures = (item: RenderableCanvasItem, zoom: number) =>
       render(view(item, zoom)).container.querySelectorAll('pixisprite').length;
     const outlined = textItem({ stroke: '#ff0000', strokeWidth: 4 });
@@ -190,5 +197,27 @@ describe('PixiItemView of a text', () => {
     expect([pictures(outlined, 0.5), pictures(shadowed, 0.25)]).toEqual([1, 1]);
     expect([pictures(outlined, 1), pictures(shadowed, 4)]).toEqual([0, 0]);
     expect(pictures(textItem({}), 0.5)).toBe(0);
+  });
+
+  it('takes presses on the lines it draws below a box too short for them, and on its box', () => {
+    // Three lines 20 px apart in a box 30 px tall: the third, two characters
+    // of the fake context's 6 px, runs from 40 to 60 down and 12 across.
+    const item = {
+      ...createTextItem({
+        text: 'aaaa\nbbbb\ncc',
+        width: 100,
+        height: 30,
+        fontSize: 10,
+        lineHeight: 2,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      }),
+      groupPath: [],
+      selectableNodeId: 'text',
+      visibleOpacity: 1,
+      fadedGroups: [],
+    } as RenderableCanvasItem;
+    const { hitArea } = containerProps(render(view(item)).container);
+    expect([hitArea.contains(5, 50), hitArea.contains(90, 20)]).toEqual([true, true]);
+    expect([hitArea.contains(50, 50), hitArea.contains(5, 65)]).toEqual([false, false]);
   });
 });

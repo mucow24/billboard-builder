@@ -194,6 +194,8 @@ function buildPreviewRenderable(
       groupPath: [],
       selectableNodeId: previewItem.id,
       opacity: previewItem.opacity,
+      visibleOpacity: previewItem.opacity,
+      fadedGroups: [],
     };
   }
 
@@ -202,6 +204,8 @@ function buildPreviewRenderable(
     groupPath: baseRenderable.groupPath,
     selectableNodeId: baseRenderable.selectableNodeId,
     opacity: baseRenderable.opacity,
+    visibleOpacity: baseRenderable.visibleOpacity,
+    fadedGroups: baseRenderable.fadedGroups,
   };
 }
 

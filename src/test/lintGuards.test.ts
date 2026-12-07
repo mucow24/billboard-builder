@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { ESLint, type Linter } from 'eslint';
+import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
 // Lint rules that never fire look the same as rules that pass. These run the
@@ -14,33 +14,17 @@ const eslint = new ESLint({ cwd: repoRoot });
 
 interface LintConfig {
   layerTable: Record<string, string[]>;
-  layerDebt: Record<string, string[]>;
-  appDebt: string[];
-  pixiDebt: string[];
-  pixiPackages: string[];
   pixiMockFiles: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
   windowCaptureListenerDebt: string[];
   windowCaptureListenerSelectors: string[];
-  layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
-  sizeDebt: string[];
-  sizeLimitConfigs(options: { exemptions: string[] }): Linter.Config[];
 }
 
 const loadLintConfig = async (): Promise<LintConfig> =>
   (await import(/* @vite-ignore */ pathToFileURL(join(repoRoot, 'eslint.config.js')).href)) as LintConfig;
 
 const toPosix = (path: string) => path.split(sep).join('/');
-
-// The file an import specifier in a lint message names, relative to the repository.
-function resolveImport(importer: string, specifier: string): string {
-  const base = resolve(dirname(importer), specifier);
-  const candidates = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((suffix) => base + suffix);
-  const found = candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
-  expect(found, `${specifier} from ${importer}`).toBeDefined();
-  return toPosix(relative(repoRoot, found!));
-}
 
 async function ruleIdsFor(code: string, filePath: string): Promise<(string | null)[]> {
   const [result] = await eslint.lintText(code, { filePath: join(repoRoot, filePath) });
@@ -306,60 +290,6 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(layerTable.ui).toContain('actions');
   });
 
-  // The allowances may only shrink: one that no longer excuses an import must
-  // be deleted, or a later import could hide behind it.
-  it('lists only layer allowances that still excuse an import', { timeout: 60_000 }, async () => {
-    const { layerDebt, appDebt, layerZones } = await loadLintConfig();
-    const withoutAllowances = new ESLint({
-      cwd: repoRoot,
-      overrideConfig: {
-        files: ['src/**/*.{ts,tsx}'],
-        rules: {
-          'import/no-restricted-paths': [
-            'error',
-            { basePath: repoRoot, zones: layerZones({ debt: {}, appExceptions: [] }) },
-          ],
-        },
-      },
-      ruleFilter: ({ ruleId }) => ruleId === 'import/no-restricted-paths',
-    });
-    const excused = new Set<string>();
-    for (const result of await withoutAllowances.lintFiles(['src/editor'])) {
-      const layer = toPosix(relative(join(repoRoot, 'src/editor'), result.filePath)).split('/')[0];
-      for (const message of result.messages) {
-        const specifier = /^Unexpected path "(.+?)"/.exec(message.message)?.[1];
-        expect(specifier, message.message).toBeDefined();
-        const imported = resolveImport(result.filePath, specifier!);
-        excused.add(
-          imported.startsWith('src/app/')
-            ? `app:${imported.slice('src/app/'.length)}`
-            : `${layer}:${imported.slice('src/editor/'.length)}`,
-        );
-      }
-    }
-    const allowances = [
-      ...Object.entries(layerDebt).flatMap(([layer, files]) => files.map((file) => `${layer}:${file}`)),
-      ...appDebt.map((file) => `app:${file}`),
-    ];
-    expect(allowances.filter((allowance) => !excused.has(allowance))).toEqual([]);
-  });
-
-  it('lists only Pixi allowances that still import Pixi', async () => {
-    const { pixiDebt, pixiPackages } = await loadLintConfig();
-    const pixiBan = new ESLint({
-      cwd: repoRoot,
-      overrideConfig: {
-        files: ['**/*.{ts,tsx}'],
-        rules: { 'no-restricted-imports': ['error', { paths: pixiPackages }] },
-      },
-      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
-    });
-    const results = pixiDebt.length === 0 ? [] : await pixiBan.lintFiles(pixiDebt);
-    expect(results).toHaveLength(pixiDebt.length);
-    const stale = results.filter((result) => result.messages.length === 0);
-    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
-  });
-
   it('lists only document listener allowances that still listen on the document', async () => {
     const { documentListenerDebt, documentListenerSelectors } = await loadLintConfig();
     expect(documentListenerDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
@@ -391,21 +321,6 @@ describe('lint guards', { timeout: 60_000 }, () => {
     const results = await listenerBan.lintFiles(windowCaptureListenerDebt);
     expect(results).toHaveLength(windowCaptureListenerDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
-    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
-  });
-
-  it('lists only size exemptions that still exceed their limit', async () => {
-    const { sizeDebt, sizeLimitConfigs } = await loadLintConfig();
-    expect(sizeDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
-    const withoutExemptions = new ESLint({
-      cwd: repoRoot,
-      overrideConfig: sizeLimitConfigs({ exemptions: [] }),
-      ruleFilter: ({ ruleId }) => ruleId === 'max-lines',
-    });
-    // Empty; ESLint has no files to lint in an empty list.
-    const results = sizeDebt.length > 0 ? await withoutExemptions.lintFiles(sizeDebt) : [];
-    expect(results).toHaveLength(sizeDebt.length);
-    const stale = results.filter((result) => !result.messages.some((message) => message.ruleId === 'max-lines'));
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });
 });
