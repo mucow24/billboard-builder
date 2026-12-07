@@ -274,8 +274,6 @@ test.describe('editor startup', () => {
     await expect(page.getByText('Missing fonts')).toHaveCount(0);
   });
 
-  // Two tabs would autosave over each other's working copy. Pages of one
-  // browser context share storage and Web Locks, as two tabs do.
   test('SU-07 the page names its icon, and the server has it (B81)', async ({ page }) => {
     await openFreshEditor(page);
     // Without a named icon the browser asks for /favicon.ico, which the app
@@ -287,6 +285,8 @@ test.describe('editor startup', () => {
     expect(await response.text()).toContain('<svg');
   });
 
+  // Two tabs would autosave over each other's working copy. Pages of one
+  // browser context share storage and Web Locks, as two tabs do.
   test('SU-05 opens the editor in one tab at a time, and in the second once the first closes', async ({ page }) => {
     await openFreshEditor(page);
 

@@ -1,4 +1,4 @@
-import { reportFailure } from '../editor/actions/appStatus';
+import { reportError, reportFailure } from '../editor/actions/appStatus';
 import {
   APP_CLIPBOARD_MIME_TYPE,
   readSelectionFromClipboardData,
@@ -18,6 +18,9 @@ import type { InspectorTab } from '../editor/ui/inspector/types';
 
 // README's Editing table lists these shortcuts, and src/test/keyboardShortcuts.ts
 // holds the same rows for the docs test: change all three together.
+
+/** What a drop of files with no image among them says: it adds nothing. */
+const NOT_AN_IMAGE_DROP = 'Only image files can be dropped on the canvas.';
 
 export interface EditorShortcutOptions {
   /**
@@ -294,6 +297,8 @@ export function installEditorShortcuts({
     const imageFile = getFirstImageFileFromClipboardData(event.dataTransfer);
     if (imageFile) {
       Promise.resolve(onPasteImageFile(imageFile)).catch(reportFailure('Failed to import image'));
+    } else {
+      reportError(NOT_AN_IMAGE_DROP);
     }
   }
 

@@ -32,7 +32,7 @@ import {
 } from './support/panels';
 import {
   captureDownload,
-  dropImageFileOnCanvas,
+  dropFileOnCanvas,
   pasteImageClipboardFile,
   readDownloadedJson,
   readDownloadedPngSize,
@@ -232,10 +232,18 @@ test.describe('editor file and persistence flows', () => {
     expect(await addedImageCorner(page)).toEqual({ x: first.x + 24, y: first.y + 24 });
   });
 
-  test('FL-25 an image file dropped on the canvas is added to it, and the tab stays on the editor (B83)', async ({ page }) => {
+  test('FL-25 an image file dropped on the canvas is added to it, another file is refused with a message, and the tab stays on the editor (B83)', async ({ page }) => {
     await openFreshEditor(page);
     const editorUrl = page.url();
-    expect(await dropImageFileOnCanvas(page)).toEqual({ dragoverTaken: true, dropTaken: true });
+
+    const project = { name: 'project.json', type: 'application/json', content: '{}' };
+    expect(await dropFileOnCanvas(page, project)).toEqual({ dragoverTaken: true, dropTaken: true });
+    await expect(page.getByRole('alert').getByRole('paragraph')).toHaveText(
+      'Only image files can be dropped on the canvas.',
+    );
+    expect((await readState(page)).renderedItemCount).toBe(0);
+
+    expect(await dropFileOnCanvas(page)).toEqual({ dragoverTaken: true, dropTaken: true });
     await addedImageCorner(page);
     await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     await openLayersTab(page);

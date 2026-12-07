@@ -125,7 +125,7 @@ The survey's plain bugs (its "Fix now" list, S1 to S20), fixed in four small pul
 | B80 | S7: the empty Properties panel counts bundled fonts as uploaded | "224 uploaded font(s) ready in this session" with none uploaded. | Only uploaded fonts are counted (PI-29). | in review: PR 310 |
 | B81 | S8: no favicon | Every page load asks for `/favicon.ico` and gets a 404. | `public/favicon.svg`, named by `index.html` (SU-07). | in review: PR 310 |
 | B82 | S13: images added again stack exactly | Every pasted or added image lands at (60, 120), on the one before. | An added image goes a step (24 px) down and right until no item has its corner there, as a pasted copy does (FL-24, CB-15). | in review: PR 310 |
-| B83 | S14: a file dropped on the editor leaves it | No drop handler: Chrome opens the dropped file in the tab. | Every file dropped on the page is taken; an image is added as a pasted one is (FL-25). | in review: PR 310 |
+| B83 | S14: a file dropped on the editor leaves it | No drop handler: Chrome opens the dropped file in the tab. | Every file dropped on the page is taken; an image is added as a pasted one is, any other file is refused with a message (FL-25). | in review: PR 310 |
 | B84 | S20: a typed size equal to a preset shows no preset | Typing 1024 x 1024 by hand leaves every preset unmarked. | The preset of that size is shown as chosen (UI-13). | in review: PR 310 |
 
 ## The revert of the text switch (two pull requests)
