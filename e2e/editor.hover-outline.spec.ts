@@ -38,9 +38,11 @@ async function canvasHoverOutline(page: Page) {
 
 /**
  * How many pixels on screen, in and just around a box given in canvas
- * coordinates, have the amber of the hover outline (0xfbbf24). Nothing else in
- * these fixtures is amber: text is white, fills are orange and blue, the
- * selection is sky blue.
+ * coordinates, have the amber of the hover outline (0xfbbf24), whole or blended
+ * with the dark canvas behind it (a 1 px line that falls between two pixel rows
+ * is drawn half in each). Nothing else in these fixtures is amber: text is
+ * white, fills are orange (green under half its red) and blue, the selection
+ * is sky blue (where its edge blends with an orange fill, too blue).
  */
 async function countHoverOutlinePixels(page: Page, box: CanvasBox) {
   const [topLeft, bottomRight] = await canvasPointsToPage(page, [
@@ -64,7 +66,7 @@ async function countHoverOutlinePixels(page: Page, box: CanvasBox) {
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
       const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-      if (r > 200 && g > 140 && g < 230 && b < 120) count += 1;
+      if (r > 110 && g > r * 0.68 && g < r * 0.85 && b < r * 0.3) count += 1;
     }
     return count;
   }, screenshot.toString('base64'));
@@ -72,8 +74,8 @@ async function countHoverOutlinePixels(page: Page, box: CanvasBox) {
 
 /**
  * The outline of a box is drawn: far more amber pixels than anything but a
- * line around it would give (a box of 300 x 100 canvas px is about 84 x 28 px
- * on screen at the fitted zoom, so some 220 px of outline).
+ * line around it would give (a box of 300 x 100 canvas px is about 173 x 58 px
+ * on screen at the fitted zoom, so some 460 px of outline).
  */
 async function expectOutlineDrawn(page: Page, box: CanvasBox) {
   await expect.poll(() => countHoverOutlinePixels(page, box)).toBeGreaterThan(60);

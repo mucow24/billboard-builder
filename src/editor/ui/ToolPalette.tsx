@@ -109,7 +109,14 @@ export function ToolPalette({ onImageUpload }: ToolPaletteProps) {
         className="tool-button"
         aria-label="Add image"
         title="Add image"
-        onClick={onImageUpload}
+        onClick={(event) => {
+          onImageUpload();
+          // A click leaves the focus here while the file picker is open, and
+          // the browser can show the button as focused when the window comes
+          // back, which reads as a tool still on. Pressed from the keyboard
+          // (no clicks counted), it keeps the focus.
+          if (event.detail > 0) event.currentTarget.blur();
+        }}
       >
         <span className="tool-button-icon tool-button-radix-icon" aria-hidden="true">
           <ImageIcon width={20} height={20} />

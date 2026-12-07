@@ -31,6 +31,8 @@ interface UseCanvasViewportParams {
   activeTool: CanvasTool;
   canvasHeight: number;
   canvasWidth: number;
+  /** The document in the editor: another one is fitted afresh, as a change of the canvas size is. */
+  documentId: string;
   // What floats over the viewport's edges, which Fit and the zoom tool's box
   // keep the canvas clear of.
   fitObstructionRefs?: FitObstructionRefs;
@@ -56,6 +58,7 @@ export function useCanvasViewport({
   activeTool,
   canvasHeight,
   canvasWidth,
+  documentId,
   fitObstructionRefs,
 }: UseCanvasViewportParams) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -176,6 +179,23 @@ export function useCanvasViewport({
     fitCanvasToViewport();
     initialFitRef.current = target;
   }, [fitCanvasToViewport, viewportMeasured]);
+
+  // Fit again when another document comes in (Canvas > New, opening one) or
+  // the canvas changes size, so the new canvas is shown whole, clear of the
+  // panels; the view of the one before has nothing to do with it.
+  const fittedRef = useRef({ documentId, canvasWidth, canvasHeight });
+  useLayoutEffect(() => {
+    const fitted = fittedRef.current;
+    if (
+      fitted.documentId === documentId &&
+      fitted.canvasWidth === canvasWidth &&
+      fitted.canvasHeight === canvasHeight
+    ) {
+      return;
+    }
+    fittedRef.current = { documentId, canvasWidth, canvasHeight };
+    fitCanvasToViewport();
+  }, [canvasHeight, canvasWidth, documentId, fitCanvasToViewport]);
 
   /** A pan's move (the gesture machine's `set-pan`). */
   const setPan = useCallback((nextPan: Point) => setAlignedPan(nextPan), [setAlignedPan]);

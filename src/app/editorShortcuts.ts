@@ -1,4 +1,4 @@
-import { reportFailure } from '../editor/actions/appStatus';
+import { reportError, reportFailure } from '../editor/actions/appStatus';
 import {
   APP_CLIPBOARD_MIME_TYPE,
   readSelectionFromClipboardData,
@@ -19,6 +19,9 @@ import type { InspectorTab } from '../editor/ui/inspector/types';
 // README's Editing table lists these shortcuts, and src/test/keyboardShortcuts.ts
 // holds the same rows for the docs test: change all three together.
 
+/** What a drop of files with no image among them says: it adds nothing. */
+const NOT_AN_IMAGE_DROP = 'Only image files can be dropped on the canvas.';
+
 export interface EditorShortcutOptions {
   /**
    * While it returns true no shortcut does anything: a dialog is open, or the
@@ -27,6 +30,7 @@ export interface EditorShortcutOptions {
   isSuspended: () => boolean;
   /** Duplicates the selection (Ctrl/Cmd+D), as the toolbar would. */
   onDuplicate: () => void;
+  /** Adds an image file pasted or dropped on the page. */
   onPasteImageFile: (file: File) => void | Promise<void>;
   /** Saves the document to the library (Ctrl/Cmd+S). */
   onSave: () => void;
@@ -34,10 +38,10 @@ export interface EditorShortcutOptions {
 }
 
 /**
- * Listens on the page for the editor's keyboard shortcuts and its cut, copy
- * and paste, until the returned function is called. Each handler reads the
- * editor store when the key comes, so nothing here goes stale between
- * renders: install it once, when the editor mounts.
+ * Listens on the page for the editor's keyboard shortcuts, its cut, copy and
+ * paste, and files dropped on it, until the returned function is called. Each
+ * handler reads the editor store when the event comes, so nothing here goes
+ * stale between renders: install it once, when the editor mounts.
  */
 export function installEditorShortcuts({
   isSuspended,
@@ -265,14 +269,51 @@ export function installEditorShortcuts({
     }
   }
 
+  // Files dragged over the page: the browser's own way with a dropped file is
+  // to open it in the tab, leaving the editor (B83). Every file drop is
+  // taken; an image dropped anywhere is added as a pasted one is.
+  function carriesFiles(event: DragEvent) {
+    return event.dataTransfer?.types.includes('Files') ?? false;
+  }
+
+  function handleDragOver(event: DragEvent) {
+    if (!carriesFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = isSuspended() ? 'none' : 'copy';
+    }
+  }
+
+  function handleDrop(event: DragEvent) {
+    if (!carriesFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (isSuspended()) {
+      return;
+    }
+    const imageFile = getFirstImageFileFromClipboardData(event.dataTransfer);
+    if (imageFile) {
+      Promise.resolve(onPasteImageFile(imageFile)).catch(reportFailure('Failed to import image'));
+    } else {
+      reportError(NOT_AN_IMAGE_DROP);
+    }
+  }
+
   window.document.addEventListener('keydown', handleKeyDown);
   window.document.addEventListener('copy', handleCopy);
   window.document.addEventListener('cut', handleCut);
   window.document.addEventListener('paste', handlePaste);
+  window.document.addEventListener('dragover', handleDragOver);
+  window.document.addEventListener('drop', handleDrop);
   return () => {
     window.document.removeEventListener('keydown', handleKeyDown);
     window.document.removeEventListener('copy', handleCopy);
     window.document.removeEventListener('cut', handleCut);
     window.document.removeEventListener('paste', handlePaste);
+    window.document.removeEventListener('dragover', handleDragOver);
+    window.document.removeEventListener('drop', handleDrop);
   };
 }

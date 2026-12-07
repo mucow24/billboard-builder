@@ -636,6 +636,22 @@ test.describe('document library', () => {
     expect((await libraryNames(dialog)).sort()).toEqual(['Alpha', 'Beta']);
   });
 
+  test('LIB-15 a library card shows its whole date beside or above its buttons (B77)', async ({ page }) => {
+    await openEditorWithAlphaAndBeta(page);
+    const dialog = await openLibrary(page);
+    const card = dialog.getByTestId('library-card').first();
+    const date = card.locator('.library-card-date');
+    await expect(date).toHaveText(/^Opened \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    // Nothing of the date is cut off, and the card holds the date and every button.
+    expect(await date.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const cardBox = (await card.boundingBox())!;
+    for (const part of [date, ...(await card.locator('.library-card-actions button').all())]) {
+      const box = (await part.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(cardBox.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
+    }
+  });
+
   test('LIB-14 searches the library by name and sorts it, last opened first, remembering the order across a reload', async ({ page }) => {
     await openEditorWithAlphaAndBeta(page);
 

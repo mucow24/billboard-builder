@@ -26,7 +26,9 @@ export function FontPickerInput({
   const labelId = useId();
 
   return (
-    <FieldShell hint={mixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
+    // Stacked, the picker has the panel's whole width, so a long font name
+    // ("Barlow Extra Light") shows whole.
+    <FieldShell hint={mixed ? 'Mixed' : undefined} label={label} layout="stacked" tooltip={tooltip}>
       <div className="inspector-font-picker-field">
         <span id={labelId} className="sr-only">
           {label}

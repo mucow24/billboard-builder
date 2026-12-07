@@ -262,6 +262,13 @@
   min-height: 1.7rem;
 }
 
+/* A card too narrow for the whole date and the buttons on one line puts the
+   buttons on a line of their own, at its right. */
+.library-card-footer {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
 .library-card-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -294,16 +301,14 @@
   display: flex;
   flex: 0 0 auto;
   gap: 2px;
+  margin-left: auto;
 }
 
 .library-card-date {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: 1 0 auto;
   color: var(--text-secondary);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

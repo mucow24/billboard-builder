@@ -18,6 +18,7 @@ import {
   openLayersTab,
   openPropertiesTab,
   openToolbarPopover,
+  statusBubblePlacement,
 } from './support/panels';
 import { saveAndReadProject, startProjectFileChooser, uploadProject } from './support/files';
 import { canvasPointsToPage } from './support/harness';
@@ -87,6 +88,25 @@ test.describe('editor toolbar flows', () => {
     await expect(page.getByRole('button', { name: '1024 x 1024', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByLabel('Canvas width')).toHaveValue('640');
     await expect(page.getByLabel('Canvas height')).toHaveValue('480');
+  });
+
+  test('UI-13 a canvas size typed equal to a preset shows that preset as chosen (B84)', async ({ page }) => {
+    await openFreshEditor(page);
+    await chooseCanvasPreset(page, '1024 x 1024');
+    await page.getByLabel('Canvas width').fill('2048');
+    await expect(page.getByRole('button', { name: '2048 x 1024', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('Canvas height').fill('2048');
+    await expect(page.getByRole('button', { name: '2048 x 2048', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '2048 x 1024', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('UI-10 the "Added to favorites" bubble covers no toolbar button (B75)', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([createRectangleFixture({ id: 'favorite-me' })]));
+    await clickItem(page, 'favorite-me');
+    await page.getByRole('button', { name: 'Save as favorite' }).click();
+    await expect(page.getByRole('status')).toHaveText('Added to favorites');
+    expect(await statusBubblePlacement(page)).toEqual({ onPage: true, covered: [] });
   });
 
   // The canvas is whole pixels, at most 16384 on a side: past that the editor's
