@@ -1,4 +1,7 @@
+import { useRef } from 'react';
+
 import { useHistoryInteraction } from '../../../state/useHistoryInteraction';
+import { useTextEditFocus } from '../../useTextEditFocus';
 import { FieldShell } from './FieldShell';
 
 interface TextInputProps {
@@ -41,14 +44,12 @@ export function TextInput({
       tooltip={tooltip}
     >
       {multiline ? (
-        <textarea
-          aria-label={label}
-          className="inspector-field-control"
+        <TextArea
           disabled={disabled}
+          label={label}
           value={displayedValue}
-          wrap="off"
           onBlur={endTyping}
-          onChange={(event) => handleChange(event.target.value)}
+          onChange={handleChange}
         />
       ) : (
         <input
@@ -65,5 +66,34 @@ export function TextInput({
         />
       )}
     </FieldShell>
+  );
+}
+
+interface TextAreaProps {
+  disabled: boolean;
+  label: string;
+  onBlur: () => void;
+  onChange: (value: string) => void;
+  value: string;
+}
+
+/**
+ * The one multi-line box, the text's own: six lines, wrapping. The canvas
+ * sends the focus here for a text just made or double-clicked.
+ */
+function TextArea({ disabled, label, onBlur, onChange, value }: TextAreaProps) {
+  const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  useTextEditFocus(boxRef);
+  return (
+    <textarea
+      ref={boxRef}
+      aria-label={label}
+      className="inspector-field-control"
+      disabled={disabled}
+      rows={6}
+      value={value}
+      onBlur={onBlur}
+      onChange={(event) => onChange(event.target.value)}
+    />
   );
 }

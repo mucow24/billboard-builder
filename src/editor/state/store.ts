@@ -35,6 +35,18 @@ import type {
   PolygonVertexSelection,
 } from '../core/editorState';
 
+export interface TextEditRequest {
+  itemId: string;
+  /** Select the whole text, else put the caret at its end. */
+  selectAll: boolean;
+  /**
+   * Asked during a press (a double-click's second): the focus waits for the
+   * press to end, since the browser's default for the mousedown that follows
+   * the pointerdown moves the focus to the page.
+   */
+  afterPress: boolean;
+}
+
 export interface EditorStoreState {
   editor: CoreEditorState;
   /**
@@ -50,6 +62,17 @@ export interface EditorStoreState {
    * that row's node, never a row the pointer has gone onto since.
    */
   setLayersRowHovered: (nodeId: string, hovering: boolean) => void;
+  /**
+   * A text whose Text content box in the Properties panel is to take the
+   * focus: one the Text tool has just made (its text selected, so typing
+   * replaces it), or one double-clicked on the canvas (the caret at the end).
+   * The canvas asks; the panel opens its Properties tab and the box takes the
+   * focus and the request (`takeTextEditRequest`). A new object each time.
+   */
+  textEditRequest: TextEditRequest | null;
+  requestTextEdit: (request: TextEditRequest) => void;
+  /** The box has taken the focus: the request is done. */
+  takeTextEditRequest: () => void;
   /** Applies one action, a transaction included, to the editor state. */
   dispatch: (action: EditorAction) => void;
   setActiveTool: (tool: CanvasTool) => void;
@@ -118,6 +141,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       if (next !== current) {
         set({ layersHoveredNodeId: next });
       }
+    },
+    textEditRequest: null,
+    requestTextEdit: (request) => set({ textEditRequest: { ...request } }),
+    takeTextEditRequest: () => {
+      if (get().textEditRequest) set({ textEditRequest: null });
     },
     dispatch: (action) => set((state) => ({ editor: reduceEditorState(state.editor, action) })),
     setActiveTool: (tool) => get().dispatch({ type: 'set_active_tool', tool }),

@@ -40,9 +40,11 @@ const EXTERNAL_NAMES = new Map<string, string>([
 
 /**
  * Flags the documents may name on their own that belong to other programs
- * (Playwright, git, gh). None today; add one with the program it belongs to.
+ * (Playwright, git, gh, npm), each with the program it belongs to.
  */
-const EXTERNAL_FLAGS = new Map<string, string>([]);
+const EXTERNAL_FLAGS = new Map<string, string>([
+  ['--no-save', "npm install's, which .githooks/reinstall-packages.sh passes"],
+]);
 
 /** npm lifecycle scripts, which README's Scripts table need not list. */
 const LIFECYCLE_SCRIPTS = new Set(['prepare']);
