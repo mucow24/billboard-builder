@@ -24,7 +24,7 @@ Each directory of `src/editor` is a layer. Which may import which is one table, 
 | `persistence` | IndexedDB stores and services: working copy, library, favourites, uploaded fonts, set-aside records | `document`, `fonts` |
 | `text` | Text measurement, line breaking, layout, shaping, glyph outlines | `color`, `document`, `geometry`, `fonts`, `persistence` |
 | `input` | Keyboard and pointer-focus helpers | nothing |
-| `actions` | What the UI asks for, as plain functions and small stores: library, files, fonts, favourites, autosave, app status | `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `text`, `io` |
+| `actions` | What the UI asks for, as plain functions and small stores: library, files, fonts, favourites, arrange (align and distribute), autosave, app status | `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `text`, `io` |
 | `io` | PNG download, SVG export, image and project file import, library previews | `color`, `generators`, `document`, `geometry`, `fonts`, `persistence`, `text` |
 | `rendering` | The canvas: `CanvasStage`, the Pixi stage (`stage/`) and canvas gestures (`interaction/`) | `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `text`, `input` |
 | `ui` | Toolbar, tool palette, inspector, layers, favourites, font menu, dialogs, popovers | `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `input`, `actions` |

@@ -66,13 +66,9 @@ export function FontFamilyPicker({
     () => new Set(loadCollapsedFontMenuSections()),
   );
 
-  // The inspector hands over a new list on every render, so on every frame of
-  // a drag: the rows are worked out again only when the fonts themselves change.
-  const fontsSignature = fonts
-    .map((font) => `${font.kind}:${font.family}:${font.sourceName}`)
-    .join('\n');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const entries = useMemo(() => groupFontOptions(fonts), [fontsSignature]);
+  // The inspector hands over the same list until the fonts change, so the
+  // rows are not worked out again on every frame of a drag.
+  const entries = useMemo(() => groupFontOptions(fonts), [fonts]);
   const entryIndexByFontIndex = useMemo(() => buildEntryIndexByFontIndex(entries), [entries]);
 
   const selectedIndex = getSelectedFontIndex(fonts, value);

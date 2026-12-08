@@ -1,6 +1,6 @@
 import type { CanvasItem } from '../../../document/documentTypes';
 import type { FontOption } from '../../fontMenuModel';
-import type { Field, Primitive, Section, SelectOption, ToggleGroupAction } from './fieldTypes';
+import type { Field, FieldCommit, Primitive, Section } from './fieldTypes';
 import { sectionsFor } from './index';
 import { sharedField } from './sharedField';
 
@@ -24,11 +24,12 @@ export interface ResolvedField {
   /** What the field shows: its label, tooltip and limits, the same in any order of selection (sharedField.ts). */
   field: Field;
   disabled: boolean;
-  options: readonly SelectOption[];
+  /** The fonts a font menu lists, as the inspector was given them (the same list from render to render); none for any other field. */
+  fonts: readonly FontOption[];
   state: FieldState;
   parts: Readonly<Record<string, FieldState>>;
-  /** What a commit of `value` writes to `item`, computed through that item's own field. */
-  commit: (item: CanvasItem, value: unknown) => Partial<CanvasItem>;
+  /** What `commit` writes to `item`, computed through that item's own field. */
+  commit: (item: CanvasItem, commit: FieldCommit) => Partial<CanvasItem>;
 }
 
 export interface ResolvedSection {
@@ -52,21 +53,35 @@ function stateOf(values: readonly Primitive[]): FieldState {
   return { firstValue, isMixed, value: isMixed ? null : firstValue };
 }
 
-/** What `field` writes to `item` for a commit of `value`, typed by the field's widget. */
-function write(field: Field, item: CanvasItem, value: unknown): Partial<CanvasItem> {
-  switch (field.widget) {
+const NOTHING: Partial<CanvasItem> = {};
+
+/**
+ * What `field` writes to `item` for `commit`. A commit of another widget than
+ * the field's writes nothing: none arises, since an item's own field is found
+ * by an id that holds the widget.
+ */
+function write(field: Field, item: CanvasItem, commit: FieldCommit): Partial<CanvasItem> {
+  switch (commit.widget) {
     case 'action':
-      return field.apply(item);
+      return field.widget === 'action' ? field.apply(item) : NOTHING;
+    case 'number':
+      return field.widget === 'number' ? field.set(item, commit.value) : NOTHING;
+    case 'text':
+    case 'color':
+    case 'segmented':
+    case 'fontFamily':
+      return field.widget === commit.widget ? field.set(item, commit.value) : NOTHING;
+    case 'checkbox':
+    case 'toggle':
+      return field.widget === commit.widget ? field.set(item, commit.value) : NOTHING;
     case 'dimensions':
+      return field.widget === 'dimensions' ? field.apply(item, commit.action) : NOTHING;
     case 'formatting':
+      return field.widget === 'formatting' ? field.apply(item, commit.action) : NOTHING;
     case 'gradientFill':
-      return field.apply(item, value as never);
-    case 'toggles': {
-      const { key, value: on } = value as ToggleGroupAction;
-      return field.set(item, key, on);
-    }
-    default:
-      return field.set(item, value as never);
+      return field.widget === 'gradientFill' ? field.apply(item, commit.action) : NOTHING;
+    case 'toggles':
+      return field.widget === 'toggles' ? field.set(item, commit.action.key, commit.action.value) : NOTHING;
   }
 }
 
@@ -81,11 +96,7 @@ function readersOf(field: Field): { parts: Readonly<Record<string, Reader>>; val
   return { parts: 'parts' in field ? field.parts : {}, value: field.get };
 }
 
-function optionsOf(field: Field, fontOptions: readonly FontOption[]): readonly SelectOption[] {
-  if (field.widget === 'segmented') return field.options;
-  if (field.widget !== 'fontFamily') return [];
-  return fontOptions.map((font) => ({ kind: font.kind, label: font.family, sourceName: font.sourceName, value: font.family }));
-}
+const NO_FONTS: readonly FontOption[] = [];
 
 /**
  * The sections and fields the inspector shows for a selection, in the first
@@ -114,10 +125,10 @@ export function resolveSections(
       return [{
         field: sharedField(owned),
         disabled: field.disabled?.(items) ?? false,
-        options: optionsOf(field, fontOptions),
+        fonts: field.widget === 'fontFamily' ? fontOptions : NO_FONTS,
         state: read((of) => of.value),
         parts: Object.fromEntries(Object.keys(first.parts).map((name) => [name, read((of) => of.parts[name])])),
-        commit: (item, value) => write(ownField(item, id) ?? field, item, value),
+        commit: (item, commit) => write(ownField(item, id) ?? field, item, commit),
       }];
     });
     return fields.length > 0 ? [{ key: section.key, label: section.label, startsOpen: section.startsOpen, fields }] : [];

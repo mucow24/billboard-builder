@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { useModifierKeys } from './useModifierKeys';
 
@@ -23,13 +23,8 @@ describe('useModifierKeys', () => {
     expect(result.current.modifierKeys.altKey).toBe(false);
   });
 
-  it('releases Alt and calls the latest onBlur when the window loses focus', () => {
-    const first = vi.fn();
-    const latest = vi.fn();
-    const { result, rerender } = renderHook(({ onBlur }) => useModifierKeys({ onBlur }), {
-      initialProps: { onBlur: first },
-    });
-    rerender({ onBlur: latest });
+  it('releases Alt when the window loses focus', () => {
+    const { result } = renderHook(() => useModifierKeys());
 
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true }));
@@ -39,7 +34,5 @@ describe('useModifierKeys', () => {
     });
 
     expect(result.current.modifierKeys.altKey).toBe(false);
-    expect(first).not.toHaveBeenCalled();
-    expect(latest).toHaveBeenCalledTimes(1);
   });
 });

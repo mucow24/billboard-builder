@@ -13,6 +13,8 @@ import {
 import type { CanvasItem } from '../../../document/documentTypes';
 
 import { inspectSelection } from '../../../../test/inspectorAdapter';
+import type { FontOption } from '../../fontMenuModel';
+import { resolveSections } from './resolveSections';
 
 function strokeStates(selectedItems: CanvasItem[]) {
   const section = inspectSelection(selectedItems).find((candidate) => candidate.key === 'stroke');
@@ -139,5 +141,29 @@ describe('Opacity of any selection', () => {
       expect(field?.mixed).toBe(true);
       for (const item of order) expect(field?.commit(item, 0.3)).toEqual({ opacity: 0.3 });
     }
+  });
+});
+
+describe('The fonts of a font menu', () => {
+  // The picker works its rows out again when it is given another list, so the
+  // list must be the inspector's own from render to render, not a copy.
+  it('are the very list the inspector was given, and no other field has any', () => {
+    const fontOptions: FontOption[] = [{ family: 'Barlow', kind: 'bundled', sourceName: 'Barlow-Regular.ttf' }];
+    const fields = resolveSections([createTextItem()], { fontOptions }).flatMap((section) => section.fields);
+
+    const fontField = fields.find((field) => field.field.widget === 'fontFamily');
+    expect(fontField?.fonts).toBe(fontOptions);
+    expect(fields.filter((field) => field.fonts.length > 0)).toEqual([fontField]);
+  });
+});
+
+describe('A commit', () => {
+  it('writes through the field of its own widget, and nothing through another', () => {
+    const text = createTextItem({ fontSize: 40 });
+    const fields = resolveSections([text], { fontOptions: [] }).flatMap((section) => section.fields);
+    const fontSize = fields.find((field) => field.field.key === 'fontSize');
+
+    expect(fontSize?.commit(text, { widget: 'number', value: 64 })).toMatchObject({ fontSize: 64 });
+    expect(fontSize?.commit(text, { widget: 'text', value: '64' })).toEqual({});
   });
 });

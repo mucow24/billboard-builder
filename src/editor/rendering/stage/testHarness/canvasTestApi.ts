@@ -421,6 +421,41 @@ export function useCanvasTestApi({
       });
     }
 
+    /** How long `stageDrawn` waits for a frame that is due (ms): three of a hidden window's one frame a second. */
+    const STAGE_DRAWN_LIMIT_MS = 3000;
+
+    /**
+     * Resolves once the stage has drawn what it holds: no frame is due
+     * (`drawOnChange`). Every press this harness makes waits for it first,
+     * before it works out where to press. A handle or an item takes a press
+     * where Pixi last drew it, so one that was mounted or moved and not yet
+     * drawn (a selection made a moment ago) takes none there, and the press
+     * goes to whatever is under it: B97. A
+     * user cannot press in that one frame; a dispatched press can, above all
+     * in a headless window, whose animation frames come as slowly as one a
+     * second. Gives up after `STAGE_DRAWN_LIMIT_MS`, for a page whose frames
+     * a test has stopped.
+     */
+    async function stageDrawn(): Promise<void> {
+      const frameDue = () => window.__BB_TEST__?.rendererStats?.frames().due ?? false;
+      const deadline = performance.now() + STAGE_DRAWN_LIMIT_MS;
+      while (frameDue() && performance.now() < deadline) {
+        await new Promise<void>((resolve) => {
+          const giveUp = window.setTimeout(resolve, 100);
+          requestAnimationFrame(() => {
+            window.clearTimeout(giveUp);
+            resolve();
+          });
+        });
+      }
+      if (frameDue()) {
+        // Recorded on the test as a `console-error` annotation: a press that
+        // went ahead on a stage not yet drawn is the first thing to know of a
+        // test that then fails.
+        console.error(`__BB_TEST__: a frame was still due after ${STAGE_DRAWN_LIMIT_MS} ms; pressing anyway.`);
+      }
+    }
+
     async function dispatchClick(clientX: number, clientY: number, opts: ClickOpts, madeAtMs?: number) {
       const merged = applyHeldModifiers(opts);
       // pointermove primes Pixi's hover/hit state for the upcoming press.
@@ -501,12 +536,15 @@ export function useCanvasTestApi({
     }
 
     async function clickItem(id: string, opts: ClickOpts = {}) {
+      await stageDrawn();
       const item = findItem(id);
       const { clientX, clientY } = canvasPointToClient(itemCenterCanvas(item));
       await dispatchClick(clientX, clientY, opts);
     }
 
     async function doubleClickItem(id: string, opts: DoubleClickOpts = {}) {
+      // Before the first press only: the second keeps a double-click's pace.
+      await stageDrawn();
       // Re-resolve the item position before each click. If something between
       // the two clicks shifts the item's document position (e.g. a layout
       // commit, a viewport pan, or a stray gesture commit during React's
@@ -516,37 +554,11 @@ export function useCanvasTestApi({
     }
 
     async function dragItemTo(id: string, canvasX: number, canvasY: number, opts: DragOpts = {}) {
+      await stageDrawn();
       const item = findItem(id);
       const from = canvasPointToClient(itemCenterCanvas(item));
       const to = canvasPointToClient({ x: canvasX, y: canvasY });
       await dispatchDrag(from, to, opts);
-    }
-
-    /** How long `stageDrawn` waits for a frame that is due (ms): three of a hidden window's one frame a second. */
-    const STAGE_DRAWN_LIMIT_MS = 3000;
-
-    /**
-     * Resolves once the stage has drawn what it holds: no frame is due
-     * (`drawOnChange`). A handle takes a press where Pixi last drew it, so
-     * one that was mounted and not yet drawn (a selection made a moment ago)
-     * takes none, and the press falls through to the item under it: B97. A
-     * user cannot press in that one frame; a dispatched press can, above all
-     * in a headless window, whose animation frames come as slowly as one a
-     * second. Gives up after `STAGE_DRAWN_LIMIT_MS`, for a page whose frames
-     * a test has stopped.
-     */
-    async function stageDrawn(): Promise<void> {
-      const frameDue = () => window.__BB_TEST__?.rendererStats?.frames().due ?? false;
-      const deadline = performance.now() + STAGE_DRAWN_LIMIT_MS;
-      while (frameDue() && performance.now() < deadline) {
-        await new Promise<void>((resolve) => {
-          const giveUp = window.setTimeout(resolve, 100);
-          requestAnimationFrame(() => {
-            window.clearTimeout(giveUp);
-            resolve();
-          });
-        });
-      }
     }
 
     async function dragHandle(
@@ -565,11 +577,13 @@ export function useCanvasTestApi({
     }
 
     async function clickEmptyCanvas(canvasX: number, canvasY: number, opts: ClickOpts = {}) {
+      await stageDrawn();
       const { clientX, clientY } = canvasPointToClient({ x: canvasX, y: canvasY });
       await dispatchClick(clientX, clientY, opts);
     }
 
     async function doubleClickCanvas(canvasX: number, canvasY: number, opts: DoubleClickOpts = {}) {
+      await stageDrawn();
       return dispatchDoubleClick(() => canvasPointToClient({ x: canvasX, y: canvasY }), opts);
     }
 
@@ -580,6 +594,7 @@ export function useCanvasTestApi({
       toCanvasY: number,
       opts: DragOpts = {},
     ) {
+      await stageDrawn();
       const from = canvasPointToClient({ x: fromCanvasX, y: fromCanvasY });
       const to = canvasPointToClient({ x: toCanvasX, y: toCanvasY });
       await dispatchDrag(from, to, opts);

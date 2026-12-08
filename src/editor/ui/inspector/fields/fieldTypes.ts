@@ -10,15 +10,12 @@
  */
 import type { TextStyleToggle } from '../../../core/textStyleToggle';
 import type { CanvasItem } from '../../../document/documentTypes';
-import type { FontOption } from '../../fontMenuModel';
 
 /** What a field reads from one item. Null where the item has nothing to show, such as a shape's original size. */
 export type Primitive = string | number | boolean | null;
 
 export interface SelectOption {
-  kind?: FontOption['kind'];
   label: string;
-  sourceName?: string;
   value: string;
 }
 
@@ -164,6 +161,21 @@ export type Field =
   | TextField
   | ToggleField
   | TogglesField;
+
+/**
+ * What a field's control commits: by its widget, the value to write or the
+ * action asked for. A commit reaches each selected item through that item's
+ * own field of the same widget (`resolveSections`).
+ */
+export type FieldCommit =
+  | { widget: 'action' }
+  | { widget: 'number'; value: number }
+  | { widget: 'text' | 'color' | 'segmented' | 'fontFamily'; value: string }
+  | { widget: 'checkbox' | 'toggle'; value: boolean }
+  | { widget: 'dimensions'; action: DimensionAction }
+  | { widget: 'formatting'; action: TextFormattingAction }
+  | { widget: 'gradientFill'; action: GradientFillAction }
+  | { widget: 'toggles'; action: ToggleGroupAction };
 
 export interface Section {
   key: string;

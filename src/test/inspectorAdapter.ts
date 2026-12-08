@@ -10,7 +10,15 @@ import type {
   DocumentFontReference,
   UploadedFont,
 } from '../editor/document/documentTypes';
-import type { Field, SelectOption } from '../editor/ui/inspector/fields/fieldTypes';
+import type {
+  DimensionAction,
+  Field,
+  FieldCommit,
+  GradientFillAction,
+  SelectOption,
+  TextFormattingAction,
+  ToggleGroupAction,
+} from '../editor/ui/inspector/fields/fieldTypes';
 import { resolveSections } from '../editor/ui/inspector/fields/resolveSections';
 import { buildFontOptions } from '../editor/ui/inspector/inspectorModel';
 
@@ -77,7 +85,8 @@ export interface InspectorFieldView extends FieldSettings {
   key: string;
   label: string;
   mixed: boolean;
-  options: SelectOption[];
+  /** A segmented field's options, or a font menu's fonts as options (label and value are the family). */
+  options: Array<SelectOption & { kind?: string; sourceName?: string }>;
   parts: Record<string, InspectorPartView>;
   section: string;
   /** Null when mixed. */
@@ -92,6 +101,36 @@ export interface InspectorSectionView {
   label: string;
 }
 
+/**
+ * The commit a field's control makes for `value`, as the tests give it: the
+ * value itself, or the action of a field with parts. The test vouches for the
+ * value's type, as a control's own types do in the editor.
+ */
+function commitOf(field: Field, value: unknown): FieldCommit {
+  switch (field.widget) {
+    case 'action':
+      return { widget: 'action' };
+    case 'number':
+      return { widget: 'number', value: value as number };
+    case 'text':
+    case 'color':
+    case 'segmented':
+    case 'fontFamily':
+      return { widget: field.widget, value: value as string };
+    case 'checkbox':
+    case 'toggle':
+      return { widget: field.widget, value: value as boolean };
+    case 'dimensions':
+      return { widget: 'dimensions', action: value as DimensionAction };
+    case 'formatting':
+      return { widget: 'formatting', action: value as TextFormattingAction };
+    case 'gradientFill':
+      return { widget: 'gradientFill', action: value as GradientFillAction };
+    case 'toggles':
+      return { widget: 'toggles', action: value as ToggleGroupAction };
+  }
+}
+
 /** The inspector's sections and fields for a selection, in display order. */
 export function inspectSelection(
   items: CanvasItem[],
@@ -101,7 +140,7 @@ export function inspectSelection(
   return resolveSections(items, { canvasSize, fontOptions }).map((section) => ({
     key: section.key,
     label: section.label,
-    fields: section.fields.map(({ commit, disabled, field, options, parts, state }) => {
+    fields: section.fields.map(({ commit, disabled, field, fonts, parts, state }) => {
       const settings: Record<string, unknown> = {};
       for (const name of INSPECTOR_FIELD_SETTINGS) {
         const setting = (field as FieldSettings)[name];
@@ -115,13 +154,16 @@ export function inspectSelection(
         key: field.key,
         label: field.label,
         mixed: state.isMixed,
-        options: [...options],
+        options:
+          field.widget === 'segmented'
+            ? [...field.options]
+            : fonts.map((font) => ({ kind: font.kind, label: font.family, sourceName: font.sourceName, value: font.family })),
         parts: Object.fromEntries(
           Object.entries(parts).map(([name, part]) => [name, { mixed: part.isMixed, value: part.value }]),
         ),
         section: section.key,
         value: state.value,
-        commit,
+        commit: (item: CanvasItem, value: unknown) => commit(item, commitOf(field, value)),
       };
     }),
   }));
