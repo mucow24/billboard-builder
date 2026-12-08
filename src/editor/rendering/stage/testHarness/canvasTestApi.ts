@@ -547,6 +547,12 @@ export function useCanvasTestApi({
           });
         });
       }
+      if (frameDue()) {
+        // Recorded on the test as a `console-error` annotation: a press that
+        // went ahead on a stage not yet drawn is the first thing to know of a
+        // test that then fails.
+        console.error(`__BB_TEST__: a frame was still due after ${STAGE_DRAWN_LIMIT_MS} ms; pressing anyway.`);
+      }
     }
 
     async function dragHandle(
