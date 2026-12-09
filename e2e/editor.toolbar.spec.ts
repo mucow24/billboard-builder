@@ -532,6 +532,43 @@ test.describe('editor toolbar flows', () => {
     expect(scrollWidth).toBeGreaterThanOrEqual(tabRightEdge);
   });
 
+  test('UI-14 fits the toolbar in a 1280 px window, while storing works and while it fails', async ({ page }) => {
+    // The toolbar is at its widest when autosave fails: then its state keeps
+    // red words on show, where it is otherwise an icon.
+    expect(page.viewportSize()?.width).toBe(1280);
+    await openFreshEditor(page);
+    const status = page.getByTestId('autosave-status');
+    const fits = async () => {
+      const { scrollWidth, toolbarRight, firstLeft } = await page.evaluate(() => {
+        const row = document.querySelector('.top-toolbar-row')!;
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          toolbarRight: row.lastElementChild!.getBoundingClientRect().right,
+          firstLeft: row.firstElementChild!.getBoundingClientRect().left,
+        };
+      });
+      expect(scrollWidth).toBeLessThanOrEqual(1280);
+      expect(toolbarRight).toBeLessThanOrEqual(1280);
+      expect(firstLeft).toBeGreaterThanOrEqual(0);
+    };
+
+    await expect(status).toHaveAttribute('data-state', 'stored');
+    await expect(status).toHaveAccessibleName('Stored in this browser');
+    await fits();
+
+    // From here every write to browser storage fails, as a full disk's would.
+    await page.evaluate(() => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      };
+    });
+    await uploadProject(page, createProjectDocument([createRectangleFixture({ id: 'unstored' })]), 'unstored.json');
+    await expect(status).toHaveAttribute('data-state', 'failed');
+    await expect(status).toHaveText('Not stored in this browser');
+    await expect(page.getByTestId('autosave-failed-banner')).toBeVisible();
+    await fits();
+  });
+
   test('keeps every inspector tab label where it is when a tab opens or closes', async ({ page }) => {
     await openFreshEditor(page);
 

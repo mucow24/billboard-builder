@@ -1,14 +1,4 @@
 # Selection: image, ngon
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"firstValue":0.8,"mixed":true,"value":null}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to image: {"opacity":0}
-    commit 0 to ngon: {"opacity":0}
-    commit 0.5 to image: {"opacity":0.5}
-    commit 0.5 to ngon: {"opacity":0.5}
-    commit 1 to image: {"opacity":1}
-    commit 1 to ngon: {"opacity":1}
 [geometry] "Geometry"
   x "X" number
     shows {"disabled":false,"firstValue":60,"mixed":true,"value":null}
@@ -56,6 +46,16 @@
     commit 180 to ngon: {"rotation":180,"x":360,"y":310}
     commit 360 to image: {"rotation":360,"x":60,"y":40}
     commit 360 to ngon: {"rotation":360,"x":200,"y":150}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"firstValue":0.8,"mixed":true,"value":null}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to image: {"opacity":0}
+    commit 0 to ngon: {"opacity":0}
+    commit 0.5 to image: {"opacity":0.5}
+    commit 0.5 to ngon: {"opacity":0.5}
+    commit 1 to image: {"opacity":1}
+    commit 1 to ngon: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"firstValue":3,"mixed":true,"value":null}

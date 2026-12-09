@@ -1,11 +1,4 @@
 # Selection: rectangle
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"mixed":false,"value":0.7}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to rectangle: {"opacity":0}
-    commit 0.5 to rectangle: {"opacity":0.5}
-    commit 1 to rectangle: {"opacity":1}
 [fill] "Fill"
   gradientFill "Fill" custom
     shows {"disabled":false,"mixed":false,"parts":{"gradientEnabled":{"mixed":false,"value":false},"secondaryFill":{"mixed":false,"value":"#445566"}},"value":"#112233"}
@@ -72,6 +65,13 @@
     commit 125 to rectangle: {"cornerRadius":125}
     commit 250 to rectangle: {"cornerRadius":250}
     commit 500 to rectangle: {"cornerRadius":500}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.7}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to rectangle: {"opacity":0}
+    commit 0.5 to rectangle: {"opacity":0.5}
+    commit 1 to rectangle: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"mixed":false,"value":1}

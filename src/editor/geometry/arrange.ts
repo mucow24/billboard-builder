@@ -1,8 +1,9 @@
 import type { RenderBox } from './renderBox';
 
 /**
- * Align and distribute (the Properties panel's Arrange row) as plain math on
- * boxes: what each unit (an item, or a group that moves as one) is moved by.
+ * Align and distribute (the toolbar's Align and Distribute menus) as plain
+ * math on boxes: what each unit (an item, or a group that moves as one) is
+ * moved by.
  * The boxes are upright: an item's box after its turn (`getItemAABB`), as
  * snapping measures it.
  */

@@ -4,7 +4,7 @@ import {
   BLUR_SECTION,
   closedSection,
   FILL_SECTION,
-  APPEARANCE_SECTION,
+  OPACITY_SECTION,
   openSection,
   POSITION_X_FIELD,
   POSITION_Y_FIELD,
@@ -160,7 +160,6 @@ const ADVANCED_TEXT_FIELDS: readonly Field[] = [
 ];
 
 export const TEXT_SECTIONS: readonly Section[] = [
-  APPEARANCE_SECTION,
   FILL_SECTION,
   strokeSection({
     colorTooltip: 'Color of the outline around the letters.',
@@ -172,6 +171,7 @@ export const TEXT_SECTIONS: readonly Section[] = [
   openSection('text', 'Text', TEXT_SECTION_FIELDS),
   closedSection('geometry', 'Geometry', [POSITION_X_FIELD, POSITION_Y_FIELD, DIMENSIONS_FIELD, ROTATION_FIELD]),
   closedSection('advancedText', 'Advanced text', ADVANCED_TEXT_FIELDS),
+  OPACITY_SECTION,
   BLUR_SECTION,
   SHADOW_SECTION,
 ];

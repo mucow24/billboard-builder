@@ -90,7 +90,7 @@ describe('Generator settings of a mixed selection', () => {
 
     for (const selection of [[one, other], [other, one]]) {
       expect(generatorSection(selection)).toBeUndefined();
-      expect(sectionKeys(selection)).toEqual(['appearance', 'blur']);
+      expect(sectionKeys(selection)).toEqual(['opacity', 'blur']);
     }
   });
 
@@ -124,20 +124,29 @@ describe('Opacity of any selection', () => {
   ];
   const opacityOf = (items: CanvasItem[]) => {
     const sections = inspectSelection(items);
-    return { first: sections[0]?.key, field: sections.find((section) => section.key === 'appearance')?.fields[0] };
+    const keys = sections.map((section) => section.key);
+    const opacityAt = keys.indexOf('opacity');
+    return {
+      // The whole-item sections: Opacity, then Blur, then Shadow where the kind has them.
+      after: keys.slice(opacityAt + 1),
+      field: sections[opacityAt]?.fields[0],
+      label: sections[opacityAt]?.label,
+    };
   };
 
-  it.each(kinds)('is the first field of a %s alone', (_kind, item) => {
-    const { first, field } = opacityOf([item]);
-    expect(first).toBe('appearance');
+  it.each(kinds)('is the Opacity section of a %s alone, just above Blur', (_kind, item) => {
+    const { after, field, label } = opacityOf([item]);
+    expect(label).toBe('Opacity');
+    expect(after[0]).toBe('blur');
+    expect(after.slice(1).every((key) => key === 'shadow')).toBe(true);
     expect(field).toMatchObject({ key: 'opacity', label: 'Opacity', value: 0.5, mixed: false, min: 0, max: 1, step: 0.01, digits: 2 });
   });
 
   it('is shared by every kind at once, reads Mixed, and sets each item', () => {
     const items = kinds.map(([, item], index) => ({ ...item, opacity: index === 0 ? 1 : 0.5 }) as CanvasItem);
     for (const order of [items, [...items].reverse()]) {
-      const { first, field } = opacityOf(order);
-      expect(first).toBe('appearance');
+      const { after, field } = opacityOf(order);
+      expect(after[0]).toBe('blur');
       expect(field?.mixed).toBe(true);
       for (const item of order) expect(field?.commit(item, 0.3)).toEqual({ opacity: 0.3 });
     }

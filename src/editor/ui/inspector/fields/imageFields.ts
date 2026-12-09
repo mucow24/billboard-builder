@@ -7,7 +7,7 @@ import {
 import {
   BLUR_SECTION,
   closedSection,
-  APPEARANCE_SECTION,
+  OPACITY_SECTION,
   openSection,
   POSITION_X_FIELD,
   POSITION_Y_FIELD,
@@ -45,7 +45,6 @@ function adjustmentField(
 const isCroppedImage = (item: CanvasItem) => item.kind === 'image' && isImageCropped(item);
 
 export const IMAGE_SECTIONS: readonly Section[] = [
-  APPEARANCE_SECTION,
   openSection('image', 'Image', [
     {
       // Flips what the frame shows, not the picture inside its own footprint.
@@ -103,6 +102,7 @@ export const IMAGE_SECTIONS: readonly Section[] = [
     },
   ]),
   closedSection('geometry', 'Geometry', [POSITION_X_FIELD, POSITION_Y_FIELD, DIMENSIONS_FIELD, ROTATION_FIELD]),
+  OPACITY_SECTION,
   BLUR_SECTION,
   SHADOW_SECTION,
 ];
