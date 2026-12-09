@@ -9,6 +9,10 @@ dist
 coverage
 playwright-report
 test-results
+# TypeScript's build info. tsconfig.json puts its own under node_modules/.tmp;
+# this catches one written anywhere else, such as the tsconfig.node.tsbuildinfo
+# an old checkout still holds from before tsconfig.node.json went (PR 254).
+*.tsbuildinfo
 # The proof kit's captures and reports (docs/proof-kit.md).
 /tmp/
 *.swp
