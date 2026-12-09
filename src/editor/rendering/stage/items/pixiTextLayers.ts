@@ -154,6 +154,7 @@ function oneImageShadowOf(item: TextCanvasItem) {
 export function plainTextShadow(
   item: TextCanvasItem,
   requestedResolution: number,
+  placementGrid: number,
 ): { input: RichTextShadowInput; alpha: number } | null {
   const shadow = oneImageShadowOf(item);
   if (!shadow) return null;
@@ -169,14 +170,16 @@ export function plainTextShadow(
   };
   const { angle, distance, blur, color } = shadow;
   return {
-    input: { casters: [caster], rects: [], strokeWidth: stroke?.width ?? 0, shadow: { angle, distance, blur, color }, requestedResolution },
+    input: { casters: [caster], rects: [], strokeWidth: stroke?.width ?? 0, shadow: { angle, distance, blur, color }, requestedResolution, placementGrid },
     alpha: shadow.alpha,
   };
 }
 
 /**
  * The Pixi texts that draw a text item without tags, the lowest first.
- * `requestedResolution` is the resolution the current zoom calls for.
+ * `requestedResolution` is the resolution the current zoom calls for;
+ * `placementGrid` the grid the text is placed on, that of 100% (B99,
+ * `useTextResolution`).
  *
  * Without an outline that is one text, which casts its own drop shadow where
  * the shadow is opaque (a see-through one is `plainTextShadow`'s image). With
@@ -188,7 +191,7 @@ export function plainTextShadow(
  *   In a text of its own, every stroke is under every fill.
  * - the fill: the text exactly as it is drawn without an outline.
  */
-export function buildTextLayers(item: TextCanvasItem, requestedResolution: number): PixiTextLayer[] {
+export function buildTextLayers(item: TextCanvasItem, requestedResolution: number, placementGrid: number): PixiTextLayer[] {
   const renderBox = getRenderBox(item);
 
   // A see-through shadow, or any shadow of an outlined text, is cast as one image instead (`plainTextShadow`).
@@ -233,11 +236,13 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
 
   // Pixi draws the first baseline where the ink of accented capitals puts it;
   // the layer wants its capitals centred in the line box (see `textBaseline`).
-  // The whole text is moved by the difference, in whole texels so that the
-  // texture is still shown texel for texel. So is the block of centred and
-  // right-aligned lines: by up to half a texel from where it would be.
-  const textX = item.padding.left + snapOffsetToTexels(shift, resolution);
-  textY += snapOffsetToTexels(measureTextBaselineShift(item, baseStyle), resolution);
+  // The whole text is moved by the difference, in whole pixels of 100% so
+  // that the texture is shown texel for texel there and at every whole zoom.
+  // So is the block of centred and right-aligned lines: by up to half a pixel
+  // from where it would be. Never on the zoom's own texels, which would move
+  // the text each time it is drawn again for a zoom (B99).
+  const textX = item.padding.left + snapOffsetToTexels(shift, placementGrid);
+  textY += snapOffsetToTexels(measureTextBaselineShift(item, baseStyle), placementGrid);
 
   // The gradient runs across the item's box, which starts this far into the
   // texture: the padding, less where the text sits inside the box.
@@ -305,6 +310,7 @@ export function buildRichTextFragments(
   item: TextCanvasItem,
   runs: RichTextRun[],
   requestedResolution: number,
+  placementGrid: number,
 ): {
   texts: PixiTextLayer[];
   decorations: TextDecorationRect[];
@@ -406,8 +412,9 @@ export function buildRichTextFragments(
 
     // `item` gives the baseline wanted, `layoutStyle` where Pixi draws this
     // fragment's font: the difference moves the fragment onto the shared line.
-    const x = snapOffsetToTexels(left, resolution);
-    const shift = snapOffsetToTexels(measureTextBaselineShift(item, layoutStyle), resolution);
+    // On the grid of 100%, as in `buildTextLayers` (B99).
+    const x = snapOffsetToTexels(left, placementGrid);
+    const shift = snapOffsetToTexels(measureTextBaselineShift(item, layoutStyle), placementGrid);
     const y = lineTop + shift;
 
     const paint = fragment.run.paint;
@@ -483,6 +490,7 @@ export function buildRichTextFragments(
                 color: dropShadow.color,
               },
               requestedResolution,
+              placementGrid,
             },
             alpha: dropShadow.alpha,
           }

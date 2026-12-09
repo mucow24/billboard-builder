@@ -376,7 +376,12 @@ export const PixiTextContent = memo(function PixiTextContent({
   // not read from the window, so that a browser zoom or a move to another
   // monitor rasterises the text anew. While Export > PNG draws a file, the
   // text is drawn at the export's resolution instead (B3, `exportTextResolution`).
-  const requestedResolution = useTextResolution(Math.max(1, zoom) * devicePixelRatio);
+  // It is placed on the pixels of 100%, whatever the zoom: drawn again for a
+  // new zoom, the text stays where its old picture, scaled, showed it (B99).
+  const { resolution: requestedResolution, placementGrid } = useTextResolution(
+    Math.max(1, zoom) * devicePixelRatio,
+    devicePixelRatio,
+  );
 
   // Text with tags is drawn fragment by fragment, and so is text with an
   // underline or a strikethrough, whose lines are placed by its fragments;
@@ -384,11 +389,11 @@ export const PixiTextContent = memo(function PixiTextContent({
   const rich = parseRichText(item.text);
   const fragments =
     rich.hasMarkup || hasTextDecoration(item)
-      ? buildRichTextFragments(item, rich.runs, requestedResolution)
+      ? buildRichTextFragments(item, rich.runs, requestedResolution, placementGrid)
       : null;
-  const layers = fragments?.texts ?? buildTextLayers(item, requestedResolution);
+  const layers = fragments?.texts ?? buildTextLayers(item, requestedResolution, placementGrid);
   // The one image of a shadow: tagged text's, or plain text's where see-through.
-  const shadow = fragments ? fragments.shadow : plainTextShadow(item, requestedResolution);
+  const shadow = fragments ? fragments.shadow : plainTextShadow(item, requestedResolution, placementGrid);
 
   // Where the browser fakes bold, its stroke runs inside the glyphs too, which
   // a see-through fill shows: the outline is then drawn from the glyphs'
