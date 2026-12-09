@@ -222,7 +222,7 @@ describe('App autosave', () => {
   it('says beside the canvas name that it is stored in this browser', async () => {
     await renderApp();
 
-    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser'));
+    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveAccessibleName('Stored in this browser'));
     expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument();
   });
 
@@ -230,7 +230,7 @@ describe('App autosave', () => {
     await storeSavedCanvas(documentWith(createRectangleItem({ id: 'nudged', x: 100, y: 100 })));
     await renderApp();
     // What startup put in the editor is stored again first.
-    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser'));
+    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveAccessibleName('Stored in this browser'));
     // Only the timers: fake-indexeddb completes requests on setImmediate. The
     // change is made through the store: user-event waits on timers of its own.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -243,7 +243,7 @@ describe('App autosave', () => {
     });
 
     expect((await readSavedCanvas())?.nodes[0]).toMatchObject({ x: 100 });
-    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Storing in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveAccessibleName('Storing in this browser…');
 
     act(() => {
       vi.advanceTimersByTime(1);
@@ -251,7 +251,7 @@ describe('App autosave', () => {
     vi.useRealTimers();
 
     await waitFor(async () => expect((await readSavedCanvas())?.nodes[0]).toMatchObject({ x: 101 }));
-    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser'));
+    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveAccessibleName('Stored in this browser'));
   });
 
   it('stores the latest canvas, image adjustments included, after edits', async () => {
@@ -299,7 +299,7 @@ describe('App autosave', () => {
     });
 
     await waitFor(() => expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument());
-    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveAccessibleName('Stored in this browser');
     expect((await readSavedCanvas())?.nodes.map((node) => node.id)).toEqual(['kept']);
   });
 

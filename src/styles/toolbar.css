@@ -347,6 +347,8 @@
 
 /* Beside the canvas name: whether the canvas is stored in this browser (AutosaveStatus). */
 .top-toolbar-autosave {
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
   margin: 0 0.35rem;
   font-size: 0.75rem;
