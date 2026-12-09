@@ -9,6 +9,8 @@ dist
 coverage
 playwright-report
 test-results
+# TypeScript's incremental build state, wherever a config writes it.
+*.tsbuildinfo
 # The proof kit's captures and reports (docs/proof-kit.md).
 /tmp/
 *.swp
