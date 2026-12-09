@@ -106,6 +106,10 @@ export const SCREEN_VIEWS: Readonly<Record<'render-reference' | 'text-matrix', r
     { name: 'zoom0_5', zoom: 0.5, centre: { x: 1408, y: 3600 }, select: ['wrap-48'] },
     // At 100%, texel for texel at pixel ratio 1: gradients (opaque and see-through), outlines, shadows and faked bold.
     { name: 'zoom1', zoom: 1, centre: { x: 1400, y: 4700 } },
+    // The same cells above 100%, at a zoom whose resolution is not a whole
+    // number at either pixel ratio: text is placed on whole canvas px there,
+    // a fraction of a texel off the texture's grid (B99).
+    { name: 'zoom2_625', zoom: 2.625, centre: { x: 1400, y: 4700 } },
   ],
 };
 

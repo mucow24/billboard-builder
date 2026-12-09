@@ -11,9 +11,9 @@
  * 1. Every fragment is rasterised by Pixi's own text generator, opaque, with
  *    its outline and without a shadow: exactly the glyphs the layer shows.
  * 2. Those are copied into one canvas, the silhouette, each exactly where its
- *    text is placed: on whole texels at 100% and at whole zooms, between
- *    them, resampled, at other zooms, so that the shadow keeps its offset
- *    from its text (B100).
+ *    text is placed: on whole texels at whole resolutions, between them,
+ *    resampled, at others, so that the shadow keeps its offset from its text
+ *    (B100).
  * 3. The shadow of the silhouette is drawn into a second canvas with the
  *    2D canvas's own shadow, which is what Pixi casts a text's shadow with.
  *    It is drawn opaque; whoever shows it applies the shadow's opacity.
@@ -24,7 +24,7 @@
 import { CanvasTextGenerator, CanvasTextMetrics, Color, TextStyle } from 'pixi.js';
 import type { TextStyleOptions } from 'pixi.js';
 
-import { snapOffsetToTexels } from '../../../text/textBaseline';
+import { snapOffsetToTexels, TEXT_PLACEMENT_GRID } from '../../../text/textBaseline';
 import { shadowBlurReach } from '../../../text/textInkOverhang';
 import { shadowCanvasRects } from '../../../text/textShadowCanvas';
 import type { TexelRect } from '../../../text/textShadowCanvas';
@@ -63,8 +63,6 @@ export interface RichTextShadowInput {
   shadow: { angle: number; distance: number; blur: number; color: string };
   /** The resolution the current zoom calls for, in texels per px. */
   requestedResolution: number;
-  /** The grid the texts are placed on, in texels per px: that of 100% (B99, `useTextResolution`). */
-  placementGrid: number;
 }
 
 export interface RichTextShadowImage {
@@ -91,7 +89,7 @@ const SOLID = '#000000';
  * draw it with or from.
  */
 export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextShadowImage | null {
-  const { casters, shadow, requestedResolution, placementGrid } = input;
+  const { casters, shadow, requestedResolution } = input;
   if (typeof document === 'undefined' || casters.length === 0) return null;
 
   const strokeWidth = input.strokeWidth > 0 ? input.strokeWidth : 0;
@@ -139,20 +137,19 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
   );
 
   // Texels are counted from the item's left edge and from the top of the first
-  // line. Every fragment is placed as its texts are, on the grid of 100%
+  // line. Every fragment is placed as its texts are, on whole px of the canvas
   // (B99), and drawn exactly there, between texels wherever the resolution is
-  // not a whole multiple of that grid's or the line height not a whole number
-  // of texels (B100).
+  // not a whole number or the line height not a whole number of texels (B100).
   const originY = casters[0].lineTop;
 
   const pieces = measured.map(({ caster, inkRoom }) => {
     // Padding and position as the fragment's own stroke text has them (see
     // `strokedTextPlacement`): the glyphs land on the texels its fill is on.
     const placement = strokedTextPlacement(inkRoom, strokeWidth, resolution);
-    const x = snapOffsetToTexels(caster.left, placementGrid) + placement.offset - placement.padding;
+    const x = snapOffsetToTexels(caster.left, TEXT_PLACEMENT_GRID) + placement.offset - placement.padding;
     const y =
       caster.lineTop +
-      snapOffsetToTexels(caster.baselineShift, placementGrid) +
+      snapOffsetToTexels(caster.baselineShift, TEXT_PLACEMENT_GRID) +
       placement.offset -
       placement.padding;
     const { canvasAndContext, frame } = CanvasTextGenerator.getCanvasAndContext({
@@ -161,8 +158,7 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
       resolution,
     });
     // Where the piece goes, in texels of the image: a fraction of a texel off
-    // the image's grid wherever the resolution is not a whole multiple of the
-    // grid the texts are placed on. It is drawn there, not on the nearest
+    // the image's grid wherever the resolution is not a whole number. It is drawn there, not on the nearest
     // texel, so that the shadow keeps its offset from its text (B100).
     const at = { left: x * resolution, top: (y - originY) * resolution };
     const rect: TexelRect = texelsCovering(at.left, at.top, frame.width, frame.height);

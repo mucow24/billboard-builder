@@ -25,20 +25,8 @@ export const TEXT_REDRAW_DEADLINE_MS = 10_000;
 let exportResolution: number | null = null;
 const listeners = new Set<() => void>();
 
-/** What a text shown was last drawn at (`noteTextDrawn`). */
-interface TextDrawn {
-  /** The resolution it was drawn at. */
-  drawn: number;
-  /** The grid it was placed on (`useTextResolution`). */
-  grid: number;
-  /** The screen's resolution for it. */
-  screen: number;
-  /** The grid the screen places it on. */
-  screenGrid: number;
-}
-
 /** Each text shown: the resolution it was last drawn at, and the screen's. */
-const shown = new Map<object, TextDrawn>();
+const shown = new Map<object, { drawn: number; screen: number }>();
 const waiting = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -53,45 +41,31 @@ export function setExportTextResolution(resolution: number | null): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** That `token`'s text was drawn at `drawn`, where the screen asks for `screen` on `screenGrid`; undefined: it is gone. */
-export function noteTextDrawn(token: object, drawn?: TextDrawn): void {
+/** That `token`'s text was drawn at `drawn`, where the screen asks for `screen`; undefined: it is gone. */
+export function noteTextDrawn(token: object, drawn?: { drawn: number; screen: number }): void {
   if (drawn) shown.set(token, drawn);
   else shown.delete(token);
   for (const check of [...waiting]) check();
 }
 
 /**
- * The resolution a text item is drawn at, and the grid it is placed on, in
- * texels per px (`snapOffsetToTexels`): on screen `screen` (max(1, zoom) x
- * device pixel ratio) and `screenGrid` (the device pixel ratio, the grid of
- * 100%), or the export's resolution for both while one is set.
- *
- * The grid is never the zoom's: a text drawn again for a new zoom stays
- * where its old picture, scaled, showed it (B99). A text whose `screen` and
- * `screenGrid` already are the export's resolution is not drawn again.
+ * The resolution a text item is drawn at: `screen`, the screen's
+ * (max(1, zoom) x device pixel ratio), or the export's while one is set.
+ * A text whose `screen` already is the export's is not drawn again.
  */
-export function useTextResolution(screen: number, screenGrid: number): { resolution: number; placementGrid: number } {
+export function useTextResolution(screen: number): number {
   const resolution = useSyncExternalStore(subscribe, () => exportResolution ?? screen);
-  const placementGrid = useSyncExternalStore(subscribe, () => exportResolution ?? screenGrid);
   const [token] = useState(() => ({}));
   useLayoutEffect(() => {
-    noteTextDrawn(token, { drawn: resolution, grid: placementGrid, screen, screenGrid });
-  }, [token, resolution, placementGrid, screen, screenGrid]);
+    noteTextDrawn(token, { drawn: resolution, screen });
+  }, [token, resolution, screen]);
   useLayoutEffect(() => () => noteTextDrawn(token), [token]);
-  return { resolution, placementGrid };
+  return resolution;
 }
 
-/**
- * Whether every text shown is drawn at the screen's resolution, placed on the
- * screen's grid, and both are `resolution`: an export there draws none again.
- * (On a grid of its own, a text drawn at the export's resolution would sit
- * apart from where the export places it at any other zoom, B99.)
- */
+/** Whether every text shown is drawn at the screen's resolution and that is `resolution`: an export there draws none again. */
 export function textsDrawnAt(resolution: number): boolean {
-  return [...shown.values()].every(
-    ({ drawn, grid, screen, screenGrid }) =>
-      drawn === resolution && grid === resolution && screen === resolution && screenGrid === resolution,
-  );
+  return [...shown.values()].every(({ drawn, screen }) => drawn === resolution && screen === resolution);
 }
 
 /** The error an export fails with when its text is not drawn at its resolution in time. */
@@ -104,16 +78,12 @@ export class TextRedrawTimeout extends Error {
 
 /**
  * Resolves once every text shown is drawn at the resolution it is asked for
- * now, and placed on the grid (the one `setExportTextResolution` set, or each
- * its screen's); rejects with
+ * now (the one `setExportTextResolution` set, or each its screen's); rejects with
  * `TextRedrawTimeout` after `deadlineMs`.
  */
 export function whenTextsDrawn(deadlineMs = TEXT_REDRAW_DEADLINE_MS): Promise<void> {
   return new Promise((resolve, reject) => {
-    const done = () =>
-      [...shown.values()].every(
-        ({ drawn, grid, screen, screenGrid }) => drawn === (exportResolution ?? screen) && grid === (exportResolution ?? screenGrid),
-      );
+    const done = () => [...shown.values()].every(({ drawn, screen }) => drawn === (exportResolution ?? screen));
     const finish = () => {
       clearTimeout(timer);
       waiting.delete(check);

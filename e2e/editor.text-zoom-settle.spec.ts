@@ -11,8 +11,8 @@ import { openEditorWithSavedCanvas, waitForBundledFonts } from './support/startu
  * held still, then draws it again for the zoom (`useSettledZoom`). The text
  * was placed on the texel grid of the zoom's resolution, so the picture drawn
  * again jumped by up to half an old texel times the zoom step: a whole screen
- * pixel at 1.5x from 100% to 200%. It is placed on the grid of 100% (the
- * device pixel ratio) at every zoom, so the redraw leaves it where it was.
+ * pixel at 1.5x from 100% to 200%. It is placed on whole px of the canvas
+ * at every zoom, so the redraw leaves it where it was.
  *
  * What remains, and this test allows for: the browser puts each line's
  * baseline on a whole pixel of the text's own canvas, glyph advances differ
@@ -267,17 +267,17 @@ for (const deviceScaleFactor of [1, 1.5]) {
     });
 
     // B100: the one shadow image put each piece of its text on the image's
-    // nearest texel, which at a fractional zoom is up to half a texel from
-    // where the text is placed (B99): a hard shadow sat that far off its
-    // offset, and moved when it was drawn again. It is drawn at its exact
-    // place.
-    test(`VP-29: a hard shadow keeps its offset from its text at fractional zooms, and its place at a redraw (${deviceScaleFactor}x)`, async ({ page }) => {
+    // nearest texel, which at a resolution that is not a whole number (a
+    // fractional zoom, or 100% at 1.5x) is up to half a texel from where the
+    // text is placed (B99): a hard shadow sat that far off its offset, and
+    // moved when it was drawn again. It is drawn at its exact place.
+    test(`VP-29: a hard shadow keeps its offset from its text at fractional resolutions, and its place at a redraw (${deviceScaleFactor}x)`, async ({ page }) => {
       await openDocument(page);
       const inks = async () => ({
         text: await inkCentre(page, boxOf(SHADOWED), 'red'),
         shadow: await inkCentre(page, boxOf(SHADOWED, SHADOW_OFFSET), 'blue'),
       });
-      for (const percent of [120.3125, 137.5, 262.5]) {
+      for (const percent of [100, 120.3125, 137.5, 262.5]) {
         await typeZoom(page, percent);
         await waitForSettled(page);
         const { zoom } = (await readState(page)).viewport;

@@ -36,7 +36,7 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   stands, drawn into a texture of the screen's size (multisampled like the
   screen: Pixi's extract takes the canvas's antialiasing), in the views of
   `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`), the text matrix at zoom fit,
-  25%, 50% and 100% and the render reference at 200% (below 1:1 its screen changes
+  25%, 50%, 100% and 262.5% and the render reference at 200% (below 1:1 its screen changes
   from frame to frame on the NVIDIA card the kit forces; B6 in
   `docs/reviews/bug-followups.md`), with a selection in
   some. The screen holds what Export never draws: the filters' on-screen
