@@ -19,16 +19,34 @@ import { openEditorWithSavedCanvas, waitForBundledFonts } from './support/startu
  * a little by size, and the scaled picture is softer than the redrawn one.
  */
 
-const TEXT = createTextFixture({
-  id: 'settle-text',
+const LEFT = createTextFixture({
+  id: 'settle-left',
   text: 'Billboard 0123 ego',
   x: 362,
-  y: 482,
+  y: 400,
   width: 300,
-  height: 60,
+  height: 50,
   fontFamily: 'Barlow',
   fontSize: 32,
   fill: '#111111',
+});
+// Centred: its line is placed across on the grid too (B99).
+const CENTRED = createTextFixture({ ...LEFT, id: 'settle-centred', y: 470, align: 'center' });
+/**
+ * A hard see-through shadow (blur 0, opacity below 1), so it is the one shadow
+ * image (`richTextShadow`), and its red text over its blue shadow can be told
+ * apart: the text takes the blue from white, the shadow the red.
+ */
+const SHADOW_OFFSET = 40;
+const SHADOWED = createTextFixture({
+  ...LEFT,
+  id: 'settle-shadowed',
+  y: 540,
+  height: 40,
+  fontSize: 28,
+  align: 'center',
+  fill: '#ff0000',
+  shadow: { color: '#0000ff', blur: 0, offsetX: 0, offsetY: SHADOW_OFFSET, opacity: 0.99 },
 });
 /**
  * `ZOOM_SETTLE_MS` in `useSettledZoom.ts` (e2e imports no values from src). Should
@@ -37,7 +55,7 @@ const TEXT = createTextFixture({
  */
 const ZOOM_SETTLE_MS = 150;
 
-const DOCUMENT = { ...createProjectDocument([TEXT]), canvas: { width: 1024, height: 1024 }, background: '#ffffffff' };
+const DOCUMENT = { ...createProjectDocument([LEFT, CENTRED, SHADOWED]), canvas: { width: 1024, height: 1024 }, background: '#ffffffff' };
 
 /**
  * Holds the zoom's settle timer (the only timer of `ZOOM_SETTLE_MS`) while
@@ -98,31 +116,58 @@ async function waitForSettled(page: Page) {
   await nextFrames(page);
 }
 
-/** The ink's centre on screen around the text, in device pixels, over white. */
-async function inkCentre(page: Page): Promise<{ x: number; y: number }> {
-  const from = await canvasPointToPage(page, { x: TEXT.x - 20, y: TEXT.y - 20 });
-  const to = await canvasPointToPage(page, { x: TEXT.x + TEXT.width + 20, y: TEXT.y + TEXT.height + 20 });
+type Box = { x: number; y: number; width: number; height: number };
+/** Which ink is counted, from a pixel over white: dark ink, the red text's, or the blue shadow's. */
+type Ink = 'dark' | 'red' | 'blue';
+const INK: Record<Ink, (r: number, g: number, b: number) => number> = {
+  dark: (r, g, b) => (255 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) / 255,
+  red: (_r, _g, b) => (255 - b) / 255,
+  blue: (r) => (255 - r) / 255,
+};
+
+/** The centre of `ink` on screen in `box` (px of the canvas) and 20 px around it, in device pixels from the box's corner. */
+async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: number; y: number }> {
+  const from = await canvasPointToPage(page, { x: box.x - 20, y: box.y - 20 });
+  const to = await canvasPointToPage(page, { x: box.x + box.width + 20, y: box.y + box.height + 20 });
   const clip = { x: Math.floor(from.x), y: Math.floor(from.y), width: Math.ceil(to.x - from.x), height: Math.ceil(to.y - from.y) };
   const png = PNG.sync.read(await page.screenshot({ clip, animations: 'disabled', caret: 'hide' }));
+  const scale = png.width / clip.width;
   let mass = 0;
   let sumX = 0;
   let sumY = 0;
   for (let y = 0; y < png.height; y += 1) {
     for (let x = 0; x < png.width; x += 1) {
       const at = (y * png.width + x) * 4;
-      const luminance = 0.2126 * png.data[at] + 0.7152 * png.data[at + 1] + 0.0722 * png.data[at + 2];
-      const ink = (255 - luminance) / 255;
-      mass += ink;
-      sumX += ink * x;
-      sumY += ink * y;
+      const amount = INK[ink](png.data[at], png.data[at + 1], png.data[at + 2]);
+      mass += amount;
+      sumX += amount * x;
+      sumY += amount * y;
     }
   }
-  expect(mass, 'the text is on screen').toBeGreaterThan(100);
-  return { x: sumX / mass, y: sumY / mass };
+  expect(mass, `the ${ink} ink is on screen`).toBeGreaterThan(100);
+  // From the clip's corner, in device pixels, plus where the clip starts.
+  return { x: sumX / mass + clip.x * scale, y: sumY / mass + clip.y * scale };
 }
 
-/** How far the text moves on screen, in device pixels, when it is drawn again for `to` after a zoom from `from`. */
-async function moveAtSettle(page: Page, from: number, to: number) {
+/** The box of `item`, in px of the canvas, reaching `below` further down. */
+const boxOf = (item: Record<string, unknown>, below = 0): Box => ({
+  x: Number(item.x),
+  y: Number(item.y),
+  width: Number(item.width),
+  height: Number(item.height) + below,
+});
+
+/**
+ * How far each ink moves on screen, in device pixels, when the text is drawn
+ * again for `to` after a zoom from `from`: `inks` reads them, on the scaled
+ * picture and on the one drawn again.
+ */
+async function movesAtSettle<T extends Record<string, { x: number; y: number }>>(
+  page: Page,
+  from: number,
+  to: number,
+  inks: () => Promise<T>,
+): Promise<Record<keyof T, { x: number; y: number }>> {
   await typeZoom(page, from);
   await waitForSettled(page);
   await page.evaluate(() => {
@@ -132,7 +177,7 @@ async function moveAtSettle(page: Page, from: number, to: number) {
   await nextFrames(page);
   const { viewport } = await readState(page);
   expect(viewport.rasterZoom, 'the old picture is still shown scaled').toBeCloseTo(from / 100, 6);
-  const scaled = await inkCentre(page);
+  const scaled = await inks();
   await page.evaluate(() => {
     const held = window as unknown as { __holdSettle: boolean; __heldSettles: Array<() => void> };
     held.__holdSettle = false;
@@ -140,8 +185,17 @@ async function moveAtSettle(page: Page, from: number, to: number) {
     for (const settle of settles) settle();
   });
   await waitForSettled(page);
-  const redrawn = await inkCentre(page);
-  return { x: redrawn.x - scaled.x, y: redrawn.y - scaled.y };
+  const redrawn = await inks();
+  return Object.fromEntries(
+    Object.keys(scaled).map((key) => [key, { x: redrawn[key].x - scaled[key].x, y: redrawn[key].y - scaled[key].y }]),
+  ) as Record<keyof T, { x: number; y: number }>;
+}
+
+async function openDocument(page: Page) {
+  await page.addInitScript(installSettleHold, ZOOM_SETTLE_MS);
+  await openEditorWithSavedCanvas(page, DOCUMENT);
+  await waitForBundledFonts(page);
+  await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(3);
 }
 
 /** At most this far down, in device pixels: what the browser's own rounding of the baseline leaves. */
@@ -154,26 +208,60 @@ const MOST_DOWN = 0.35;
  */
 const MOST_ACROSS = 1;
 
+/** Where a hard shadow may be from its text's place plus its offset, in device pixels at rest, and how far it may move at a redraw. */
+const SHADOW_MOST = 0.2;
+
 for (const deviceScaleFactor of [1, 1.5]) {
   test.describe(`at a device pixel ratio of ${deviceScaleFactor}`, () => {
     test.use({ deviceScaleFactor, viewport: { width: 2400, height: 1400 } });
 
     test(`VP-28: text drawn again after a zoom settles stays where its scaled picture was (${deviceScaleFactor}x)`, async ({ page }) => {
-      await page.addInitScript(installSettleHold, ZOOM_SETTLE_MS);
-      await openEditorWithSavedCanvas(page, DOCUMENT);
-      await waitForBundledFonts(page);
-      await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
-
+      await openDocument(page);
       // A whole zoom step and a fractional one, each from where the text was last drawn.
       for (const [from, to] of [
         [100, 200],
         [137.5, 262.5],
       ]) {
-        const move = await moveAtSettle(page, from, to);
-        test.info().annotations.push({ type: 'move', description: `${from}% to ${to}%: ${move.x.toFixed(2)} across, ${move.y.toFixed(2)} down` });
-        expect(Math.abs(move.y), `down, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_DOWN);
-        expect(Math.abs(move.x), `across, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_ACROSS);
+        const moves = await movesAtSettle(page, from, to, async () => ({
+          left: await inkCentre(page, boxOf(LEFT)),
+          centred: await inkCentre(page, boxOf(CENTRED)),
+        }));
+        for (const [name, move] of Object.entries(moves)) {
+          test.info().annotations.push({ type: 'move', description: `${name}, ${from}% to ${to}%: ${move.x.toFixed(2)} across, ${move.y.toFixed(2)} down` });
+          expect(Math.abs(move.y), `${name} text down, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_DOWN);
+          expect(Math.abs(move.x), `${name} text across, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_ACROSS);
+        }
       }
+    });
+
+    // B100: the one shadow image put each piece of its text on the image's
+    // nearest texel, which at a fractional zoom is up to half a texel from
+    // where the text is placed (B99): a hard shadow sat that far off its
+    // offset, and moved when it was drawn again. It is drawn at its exact
+    // place.
+    test(`VP-29: a hard shadow keeps its offset from its text at fractional zooms, and its place at a redraw (${deviceScaleFactor}x)`, async ({ page }) => {
+      await openDocument(page);
+      const inks = async () => ({
+        text: await inkCentre(page, boxOf(SHADOWED), 'red'),
+        shadow: await inkCentre(page, boxOf(SHADOWED, SHADOW_OFFSET), 'blue'),
+      });
+      for (const percent of [120.3125, 137.5, 262.5]) {
+        await typeZoom(page, percent);
+        await waitForSettled(page);
+        const { zoom } = (await readState(page)).viewport;
+        const { text, shadow } = await inks();
+        const offset = SHADOW_OFFSET * zoom * deviceScaleFactor;
+        test.info().annotations.push({
+          type: 'shadow',
+          description: `${percent}%: ${(shadow.x - text.x).toFixed(2)} across, ${(shadow.y - text.y - offset).toFixed(2)} down from its offset`,
+        });
+        expect(Math.abs(shadow.x - text.x), `shadow across from its text at ${percent}%`).toBeLessThanOrEqual(SHADOW_MOST);
+        expect(Math.abs(shadow.y - text.y - offset), `shadow down from its offset at ${percent}%`).toBeLessThanOrEqual(SHADOW_MOST);
+      }
+      const moves = await movesAtSettle(page, 137.5, 262.5, inks);
+      test.info().annotations.push({ type: 'move', description: `shadow, 137.5% to 262.5%: ${moves.shadow.x.toFixed(2)} across, ${moves.shadow.y.toFixed(2)} down` });
+      expect(Math.abs(moves.shadow.x - moves.text.x), 'shadow against its text across, at the redraw').toBeLessThanOrEqual(SHADOW_MOST);
+      expect(Math.abs(moves.shadow.y - moves.text.y), 'shadow against its text down, at the redraw').toBeLessThanOrEqual(SHADOW_MOST);
     });
   });
 }

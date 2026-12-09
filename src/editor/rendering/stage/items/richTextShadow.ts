@@ -10,8 +10,10 @@
  *
  * 1. Every fragment is rasterised by Pixi's own text generator, opaque, with
  *    its outline and without a shadow: exactly the glyphs the layer shows.
- * 2. Those are copied into one canvas, the silhouette, each on whole texels,
- *    so that none of them is resampled.
+ * 2. Those are copied into one canvas, the silhouette, each exactly where its
+ *    text is placed: on whole texels at 100% and at whole zooms, between
+ *    them, resampled, at other zooms, so that the shadow keeps its offset
+ *    from its text (B100).
  * 3. The shadow of the silhouette is drawn into a second canvas with the
  *    2D canvas's own shadow, which is what Pixi casts a text's shadow with.
  *    It is drawn opaque; whoever shows it applies the shadow's opacity.
@@ -74,6 +76,13 @@ export interface RichTextShadowImage {
   resolution: number;
 }
 
+/** The whole texels a rectangle at a place in texels, maybe between them, touches. */
+function texelsCovering(left: number, top: number, width: number, height: number): TexelRect {
+  const x = Math.floor(left);
+  const y = Math.floor(top);
+  return { left: x, top: y, width: Math.ceil(left + width) - x, height: Math.ceil(top + height) - y };
+}
+
 /** A paint that covers: what the silhouette is drawn with. */
 const SOLID = '#000000';
 
@@ -131,9 +140,9 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
 
   // Texels are counted from the item's left edge and from the top of the first
   // line. Every fragment is placed as its texts are, on the grid of 100%
-  // (B99), and put on the nearest texel: a fraction of a texel off wherever
-  // the resolution is not a whole multiple of that grid's, as other lines are
-  // wherever the line height is not a whole number of texels.
+  // (B99), and drawn exactly there, between texels wherever the resolution is
+  // not a whole multiple of that grid's or the line height not a whole number
+  // of texels (B100).
   const originY = casters[0].lineTop;
 
   const pieces = measured.map(({ caster, inkRoom }) => {
@@ -151,13 +160,13 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
       style: new TextStyle({ ...caster.style, fill: SOLID, padding: placement.padding }),
       resolution,
     });
-    const rect: TexelRect = {
-      left: Math.round(x * resolution),
-      top: Math.round((y - originY) * resolution),
-      width: frame.width,
-      height: frame.height,
-    };
-    return { canvasAndContext, rect };
+    // Where the piece goes, in texels of the image: a fraction of a texel off
+    // the image's grid wherever the resolution is not a whole multiple of the
+    // grid the texts are placed on. It is drawn there, not on the nearest
+    // texel, so that the shadow keeps its offset from its text (B100).
+    const at = { left: x * resolution, top: (y - originY) * resolution };
+    const rect: TexelRect = texelsCovering(at.left, at.top, frame.width, frame.height);
+    return { canvasAndContext, at, width: frame.width, height: frame.height, rect };
   });
 
   const release = () => {
@@ -173,16 +182,9 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
     height: rect.height * resolution,
   }));
   const strokeTexels = halfStroke * resolution;
-  const lineTexels = lines.map((line): TexelRect => {
-    const left = Math.floor(line.left - strokeTexels);
-    const top = Math.floor(line.top - strokeTexels);
-    return {
-      left,
-      top,
-      width: Math.ceil(line.left + line.width + strokeTexels) - left,
-      height: Math.ceil(line.top + line.height + strokeTexels) - top,
-    };
-  });
+  const lineTexels = lines.map((line) =>
+    texelsCovering(line.left - strokeTexels, line.top - strokeTexels, line.width + strokeTexels * 2, line.height + strokeTexels * 2),
+  );
 
   const rects = shadowCanvasRects(
     [...pieces.map((piece) => piece.rect), ...lineTexels],
@@ -208,17 +210,17 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
     return null;
   }
 
-  for (const { canvasAndContext, rect } of pieces) {
+  for (const { canvasAndContext, at, width, height } of pieces) {
     silhouetteContext.drawImage(
       canvasAndContext.canvas as CanvasImageSource,
       0,
       0,
-      rect.width,
-      rect.height,
-      rect.left - rects.silhouette.left,
-      rect.top - rects.silhouette.top,
-      rect.width,
-      rect.height,
+      width,
+      height,
+      at.left - rects.silhouette.left,
+      at.top - rects.silhouette.top,
+      width,
+      height,
     );
   }
   release();
