@@ -126,7 +126,7 @@ const INK: Record<Ink, (r: number, g: number, b: number) => number> = {
 };
 
 /** The centre of `ink` on screen in `box` (px of the canvas) and 20 px around it, in device pixels from the box's corner. */
-async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: number; y: number }> {
+async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: number; y: number; start: number }> {
   const from = await canvasPointToPage(page, { x: box.x - 20, y: box.y - 20 });
   const to = await canvasPointToPage(page, { x: box.x + box.width + 20, y: box.y + box.height + 20 });
   const clip = { x: Math.floor(from.x), y: Math.floor(from.y), width: Math.ceil(to.x - from.x), height: Math.ceil(to.y - from.y) };
@@ -135,6 +135,7 @@ async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: 
   let mass = 0;
   let sumX = 0;
   let sumY = 0;
+  const columns = new Array<number>(png.width).fill(0);
   for (let y = 0; y < png.height; y += 1) {
     for (let x = 0; x < png.width; x += 1) {
       const at = (y * png.width + x) * 4;
@@ -142,11 +143,23 @@ async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: 
       mass += amount;
       sumX += amount * x;
       sumY += amount * y;
+      columns[x] += amount;
     }
   }
   expect(mass, `the ${ink} ink is on screen`).toBeGreaterThan(100);
+  // Where the line starts: the column by which 2% of its ink has come, inside the first glyph.
+  let start = 0;
+  for (let x = 0, seen = 0; x < png.width; x += 1) {
+    const next = seen + columns[x];
+    if (next >= mass * 0.02) {
+      start = x + (mass * 0.02 - seen) / columns[x];
+      break;
+    }
+    seen = next;
+  }
   // From the clip's corner, in device pixels, plus where the clip starts.
-  return { x: sumX / mass + clip.x * scale, y: sumY / mass + clip.y * scale };
+  const left = clip.x * scale;
+  return { x: sumX / mass + left, y: sumY / mass + clip.y * scale, start: start + left };
 }
 
 /** The box of `item`, in px of the canvas, reaching `below` further down. */
@@ -162,12 +175,12 @@ const boxOf = (item: Record<string, unknown>, below = 0): Box => ({
  * again for `to` after a zoom from `from`: `inks` reads them, on the scaled
  * picture and on the one drawn again.
  */
-async function movesAtSettle<T extends Record<string, { x: number; y: number }>>(
+async function movesAtSettle<T extends Record<string, { x: number; y: number; start: number }>>(
   page: Page,
   from: number,
   to: number,
   inks: () => Promise<T>,
-): Promise<Record<keyof T, { x: number; y: number }>> {
+): Promise<Record<keyof T, { x: number; y: number; start: number }>> {
   await typeZoom(page, from);
   await waitForSettled(page);
   await page.evaluate(() => {
@@ -187,8 +200,11 @@ async function movesAtSettle<T extends Record<string, { x: number; y: number }>>
   await waitForSettled(page);
   const redrawn = await inks();
   return Object.fromEntries(
-    Object.keys(scaled).map((key) => [key, { x: redrawn[key].x - scaled[key].x, y: redrawn[key].y - scaled[key].y }]),
-  ) as Record<keyof T, { x: number; y: number }>;
+    Object.keys(scaled).map((key) => [
+      key,
+      { x: redrawn[key].x - scaled[key].x, y: redrawn[key].y - scaled[key].y, start: redrawn[key].start - scaled[key].start },
+    ]),
+  ) as Record<keyof T, { x: number; y: number; start: number }>;
 }
 
 async function openDocument(page: Page) {
@@ -208,13 +224,13 @@ async function openDocument(page: Page) {
  * pixel ratio of 1.5, which this still fails.
  */
 const MOST_DOWN = 0.6;
+
 /**
- * At most this far across. The browser places glyphs a little differently at
- * each size: about 0.63 px at 137.5% to 262.5%, the same before B99's change
- * as after it, which never moved left-aligned text across. Only a jump past
- * that fails here.
+ * At most this far across, in device pixels, for where a line starts (its
+ * left ink edge). Main moved a centred line's start 1.08 px at a pixel ratio
+ * of 1 from 100% to 200%, which this fails.
  */
-const MOST_ACROSS = 1;
+const MOST_START_ACROSS = 0.6;
 
 /** Where a hard shadow may be from its text's place plus its offset, in device pixels at rest, and how far it may move at a redraw. */
 const SHADOW_MOST = 0.2;
@@ -235,9 +251,17 @@ for (const deviceScaleFactor of [1, 1.5]) {
           centred: await inkCentre(page, boxOf(CENTRED)),
         }));
         for (const [name, move] of Object.entries(moves)) {
-          test.info().annotations.push({ type: 'move', description: `${name}, ${from}% to ${to}%: ${move.x.toFixed(2)} across, ${move.y.toFixed(2)} down` });
+          // Across, the line's start is checked, not its ink centre: the
+          // centre moves with the browser's glyph advances, which differ by
+          // size (0.63 px on Linux at 137.5% to 262.5%; 1.68 px on Windows'
+          // software renderer at 100% to 200%, 12-09). A centred line's start
+          // is where B99 places it.
+          test.info().annotations.push({
+            type: 'move',
+            description: `${name}, ${from}% to ${to}%: start ${move.start.toFixed(2)} and centre ${move.x.toFixed(2)} across, ${move.y.toFixed(2)} down`,
+          });
           expect(Math.abs(move.y), `${name} text down, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_DOWN);
-          expect(Math.abs(move.x), `${name} text across, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_ACROSS);
+          expect(Math.abs(move.start), `${name} text's start across, ${from}% to ${to}%`).toBeLessThanOrEqual(MOST_START_ACROSS);
         }
       }
     });
