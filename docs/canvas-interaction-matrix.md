@@ -511,6 +511,7 @@ These are state snapshots and affordance checks, not just behavior checks.
 | UI-11 | Text in a font with a long name ("Barlow Extra Light") selected | The font field, above its picker, shows the whole name | Covered in [e2e/editor.properties.spec.ts](../e2e/editor.properties.spec.ts) (B78) |
 | UI-12 | An image just added from the Add image button | The button is not focused, so not drawn as pressed | Covered in [e2e/editor.files-and-persistence.spec.ts](../e2e/editor.files-and-persistence.spec.ts) (FL-24) (B79). The highlight came from the focus the browser gives back when its file picker closes, which headless Chromium does not show; the test checks the focus |
 | UI-13 | Canvas > Size open, a custom size typed equal to a preset | That preset is shown as chosen | Covered in [e2e/editor.toolbar.spec.ts](../e2e/editor.toolbar.spec.ts) (B84) |
+| UI-14 | A 1280 x 720 window, autosave stored; then every write to browser storage failing, unsaved changes marked | The toolbar row fits the window whole, with no sideways scroll: the File menu's left edge at or right of 0, the last control's right edge at or left of 1280. Stored shows an icon named "Stored in this browser"; failing shows "Not stored" in red and the banner. The failing row is the widest (13.5 px to spare) | Covered in [e2e/editor.toolbar.spec.ts](../e2e/editor.toolbar.spec.ts). The off state (stored canvas unreadable) and the storing state not in the browser: off has the failing state's words, storing the stored state's width |
 
 ## 15. Document Library Flows
 

@@ -532,7 +532,7 @@ test.describe('editor toolbar flows', () => {
     expect(scrollWidth).toBeGreaterThanOrEqual(tabRightEdge);
   });
 
-  test('fits the toolbar in a 1280 px window, while storing works and while it fails', async ({ page }) => {
+  test('UI-14 fits the toolbar in a 1280 px window, while storing works and while it fails', async ({ page }) => {
     // The toolbar is at its widest when autosave fails: then its state keeps
     // red words on show, where it is otherwise an icon.
     expect(page.viewportSize()?.width).toBe(1280);
