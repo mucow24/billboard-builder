@@ -198,8 +198,16 @@ async function openDocument(page: Page) {
   await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(3);
 }
 
-/** At most this far down, in device pixels: what the browser's own rounding of the baseline leaves. */
-const MOST_DOWN = 0.35;
+/**
+ * At most this far down, in device pixels: what the browser's own drawing of
+ * the glyphs at two sizes leaves, its rounding of each line's baseline to a
+ * whole pixel of the text's canvas (up to about 0.6 px). Windows' software
+ * renderer (WARP, GitHub's runners) measured 0.370 at a pixel ratio of 1 from
+ * 100% to 200% on 12-09, where our offsets are whole texels at both
+ * resolutions; Linux measured 0.10 there. Main moved 0.98 and 1.03 px at a
+ * pixel ratio of 1.5, which this still fails.
+ */
+const MOST_DOWN = 0.6;
 /**
  * At most this far across. The browser places glyphs a little differently at
  * each size: about 0.63 px at 137.5% to 262.5%, the same before B99's change
