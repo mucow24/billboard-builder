@@ -16,11 +16,14 @@ describe('AutosaveStatus', () => {
     expect(status.querySelector('svg')).not.toBeNull();
   });
 
-  it.each(['failed', 'off'] as const)('keeps its words on show when %s, in red', (state) => {
+  it.each(['failed', 'off'] as const)('keeps short words on show when %s, in red, the whole sentence its name, the story in its tooltip', (state) => {
     render(<AutosaveStatus state={state} />);
     const status = screen.getByTestId('autosave-status');
-    expect(status).toHaveTextContent('Not stored in this browser');
+    // The whole sentence is its name; only "Not stored" shows.
+    expect(status).toHaveTextContent(/^Not stored in this browser$/);
+    expect(status.querySelector('.sr-only')).toHaveTextContent(/^in this browser$/);
     expect(status).not.toHaveAttribute('role');
+    expect(status.getAttribute('title')).toMatch(/could not be (read|stored)/);
     expect(status).toHaveClass(`top-toolbar-autosave-${state}`);
   });
 });

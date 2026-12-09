@@ -288,7 +288,7 @@ describe('App autosave', () => {
     expect(banner).toHaveTextContent(
       'Changes could not be stored in this browser (The quota has been exceeded.), so a reload would lose them.',
     );
-    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent(/^Not stored in this browser$/);
     const downloads = captureDownloads();
     await user.click(within(banner).getByRole('button', { name: 'Save to JSON' }));
     expect(downloads.map((download) => download.fileName)).toEqual(['Untitled canvas.json']);
@@ -309,7 +309,7 @@ describe('App autosave', () => {
     const unreadable = failStorage('get', { key: 'current', error: new Error('Gone.') });
     await renderApp();
 
-    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent(/^Not stored in this browser$/);
     expect(screen.getByTestId('autosave-status')).toHaveAttribute('data-state', 'off');
     // Said, too: in a browser without IndexedDB this is how the user learns nothing is kept.
     expect(screen.getByRole('alert')).toHaveTextContent(

@@ -372,7 +372,9 @@
   align-self: stretch;
   min-height: 24px;
   flex: 0 0 auto;
-  margin: 0 5px;
+  /* 3 px, not 5: with Align and Distribute in, the row fits a 1280 px window
+     even with autosave failing and unsaved changes marked. */
+  margin: 0 3px;
   background: rgba(148, 163, 184, 0.24);
 }
 
