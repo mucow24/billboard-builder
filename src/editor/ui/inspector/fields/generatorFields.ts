@@ -105,10 +105,10 @@ function generatorField(
 }
 
 /**
- * A generator's sections: Appearance, its own, built from its spec, the only
- * table that is computed, and Blur. `canvasSize` is the document canvas, which a
- * generator draws across and which some limits depend on. Without it the
- * layer's own box stands in: a new generator layer is canvas-sized.
+ * A generator's sections: its own, built from its spec, the only table that
+ * is computed, then Opacity and Blur. `canvasSize` is the document canvas,
+ * which a generator draws across and which some limits depend on. Without it
+ * the layer's own box stands in: a new generator layer is canvas-sized.
  */
 export function generatorSections(
   item: GeneratorCanvasItem,

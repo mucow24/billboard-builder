@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -6,6 +6,7 @@ import { createGeneratorItem, createRectangleItem } from '../document/documentDe
 import type { CanvasNode } from '../document/documentTypes';
 import { collectLeafItems } from '../document/sceneGraph';
 import { editorNodes, putInEditor } from '../../test/renderInspector';
+import { useEditorStore } from '../state/store';
 import { ArrangeMenus } from './ArrangeMenus';
 
 const rect = (id: string, x: number, y: number) => createRectangleItem({ id, x, y, width: 100, height: 50 });
@@ -81,4 +82,31 @@ describe('ArrangeMenus', () => {
     expect(screen.queryByRole('group', { name: 'Align' })).toBeNull();
     expect(alignTrigger()).toHaveFocus();
   });
+
+  it('does not open by itself: a menu the selection took away stays closed when it comes back', async () => {
+    const user = userEvent.setup();
+    show([rect('a', 10, 20), rect('b', 300, 200), rect('c', 120, 400)], ['a']);
+    await user.click(alignTrigger());
+    expect(menu('Align')).toBeTruthy();
+
+    // Delete with the focus on the trigger, then pick another item.
+    act(() => useEditorStore.getState().deleteSelectedNodes());
+    expect(alignTrigger()).toBeDisabled();
+    act(() => useEditorStore.getState().selectSingleNode('b'));
+    expect(alignTrigger()).toBeEnabled();
+    expect(screen.queryByRole('group', { name: 'Align' })).toBeNull();
+
+    // Distribute, its third item deleted, the deletion undone and all selected again.
+    act(() => useEditorStore.getState().undo());
+    act(() => useEditorStore.getState().selectAllNodes());
+    await user.click(distributeTrigger());
+    expect(menu('Distribute')).toBeTruthy();
+    act(() => useEditorStore.getState().deleteNode('c'));
+    expect(distributeTrigger()).toBeDisabled();
+    act(() => useEditorStore.getState().undo());
+    act(() => useEditorStore.getState().selectAllNodes());
+    expect(distributeTrigger()).toBeEnabled();
+    expect(screen.queryByRole('group', { name: 'Distribute' })).toBeNull();
+  });
 });
+

@@ -91,7 +91,7 @@ test.describe('Arrange menus', () => {
   });
 
   test('PI-36 the Align menu stays inside the window and closes on Escape and on an outside click', async ({ page }) => {
-    await page.setViewportSize({ width: 900, height: 700 });
+    // The default 1280 x 720 window: the narrowest the whole toolbar fits (UI-14).
     await open(page);
     await clickItem(page, 'a');
     await clickItem(page, 'b', { shiftKey: true });
@@ -101,8 +101,8 @@ test.describe('Arrange menus', () => {
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.y).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(900);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(700);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1280);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(720);
 
     await page.keyboard.press('Escape');
     await expect(menu(page, 'Align')).toHaveCount(0);
@@ -110,9 +110,24 @@ test.describe('Arrange menus', () => {
 
     await menuButton(page, 'Align').click();
     await expect(menu(page, 'Align')).toBeVisible();
-    await page.mouse.click(5, 690);
+    await page.mouse.click(5, 710);
     await expect(menu(page, 'Align')).toHaveCount(0);
     // Nothing moved.
     await expect.poll(() => positions(page)).toMatchObject({ a: { x: 100, y: 100 }, b: { x: 500, y: 300 } });
   });
+
+  test('PI-36 a menu the selection took away does not come back by itself', async ({ page }) => {
+    await open(page);
+    await clickItem(page, 'a');
+    await menuButton(page, 'Align').click();
+    await expect(menu(page, 'Align')).toBeVisible();
+
+    // Delete, the focus on the Align button: nothing is left to align.
+    await page.keyboard.press('Delete');
+    await expect(menuButton(page, 'Align')).toBeDisabled();
+    await clickItem(page, 'b');
+    await expect(menuButton(page, 'Align')).toBeEnabled();
+    await expect(menu(page, 'Align')).toHaveCount(0);
+  });
 });
+

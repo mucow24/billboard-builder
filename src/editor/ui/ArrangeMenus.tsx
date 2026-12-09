@@ -78,6 +78,11 @@ export function ArrangeMenus() {
   const [open, setOpen] = useState<'align' | 'distribute' | null>(null);
   // Kept while the app runs, as the panel's switch was while the panel showed the selection.
   const [toCanvas, setToCanvas] = useState(false);
+  const canAlign = unitCount > 0;
+  const canDistribute = unitCount >= 3;
+  // A selection change that takes the open menu's use away closes it, so it
+  // does not come back by itself when the selection allows it again.
+  if ((open === 'align' && !canAlign) || (open === 'distribute' && !canDistribute)) setOpen(null);
   const several = unitCount > 1;
   const alignsToCanvas = !several || toCanvas;
   const run = (operation: ArrangeOperation) => () => arrangeSelection(operation);
@@ -85,13 +90,13 @@ export function ArrangeMenus() {
   return (
     <div className="top-toolbar-action-strip" role="group" aria-label="Arrange controls">
       <ToolbarMenu
-        disabled={unitCount === 0}
+        disabled={!canAlign}
         icon={ALIGN_ICON}
-        isOpen={open === 'align' && unitCount > 0}
+        isOpen={open === 'align' && canAlign}
         keyboardChoiceFocusesTrigger
         label="Align"
         menuLabel="Align"
-        title={unitCount === 0 ? 'Align (select something that can move)' : 'Align'}
+        title={canAlign ? 'Align' : 'Align (select something that can move)'}
         onOpenChange={openChange('align')}
         triggerClassName="top-toolbar-arrange-trigger"
       >
@@ -118,13 +123,13 @@ export function ArrangeMenus() {
         )}
       </ToolbarMenu>
       <ToolbarMenu
-        disabled={unitCount < 3}
+        disabled={!canDistribute}
         icon={DISTRIBUTE_ICON}
-        isOpen={open === 'distribute' && unitCount >= 3}
+        isOpen={open === 'distribute' && canDistribute}
         keyboardChoiceFocusesTrigger
         label="Distribute"
         menuLabel="Distribute"
-        title={unitCount < 3 ? 'Distribute (select three or more)' : 'Distribute'}
+        title={canDistribute ? 'Distribute' : 'Distribute (select three or more)'}
         onOpenChange={openChange('distribute')}
         triggerClassName="top-toolbar-arrange-trigger"
       >
