@@ -1,11 +1,4 @@
 # Selection: generator-burst
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"mixed":false,"value":1}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to generator-burst: {"opacity":0}
-    commit 0.5 to generator-burst: {"opacity":0.5}
-    commit 1 to generator-burst: {"opacity":1}
 [generator] "Burst Rays"
   gen_accentColor "Accent Color" color
     shows {"disabled":false,"mixed":false,"value":"#ff2d95"}
@@ -58,6 +51,13 @@
     commit 0 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
     commit 180 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":180}}
     commit 360 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":360}}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-burst: {"opacity":0}
+    commit 0.5 to generator-burst: {"opacity":0.5}
+    commit 1 to generator-burst: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"mixed":false,"value":4}

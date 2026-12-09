@@ -1,11 +1,4 @@
 # Selection: image
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"mixed":false,"value":0.8}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to image: {"opacity":0}
-    commit 0.5 to image: {"opacity":0.5}
-    commit 1 to image: {"opacity":1}
 [image] "Image"
   mirrorHorizontal "Mirror" custom
     shows {"disabled":false,"mixed":false,"value":false}
@@ -74,6 +67,13 @@
     commit 0 to image: {"rotation":0,"x":60,"y":40}
     commit 180 to image: {"rotation":180,"x":380,"y":220}
     commit 360 to image: {"rotation":360,"x":60,"y":40}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.8}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to image: {"opacity":0}
+    commit 0.5 to image: {"opacity":0.5}
+    commit 1 to image: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"mixed":false,"value":3}

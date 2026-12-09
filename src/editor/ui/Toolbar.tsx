@@ -18,6 +18,7 @@ import { selectCanRedo, selectCanUndo, selectSelectedNode } from '../core/select
 import { canGroupNodes, canReorderNodes, canUngroupNode, resolveActionNodeIds } from '../document/sceneGraph';
 import { setCanvasName } from '../state/commands';
 import { useEditorStore, type EditorStoreState } from '../state/store';
+import { ArrangeMenus } from './ArrangeMenus';
 import { AutosaveStatus } from './AutosaveStatus';
 import { useLayerCount, useUnsavedChanges } from './editorHooks';
 import { toggleInspectorTab, useShellStore } from './shellStore';
@@ -259,6 +260,10 @@ export function Toolbar({
             icon={<PinBottomIcon width={16} height={16} />}
           />
         </div>
+
+        <div className="top-toolbar-section-divider" aria-hidden="true" />
+
+        <ArrangeMenus />
 
         <div className="top-toolbar-spacer" />
 

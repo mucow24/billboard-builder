@@ -22,10 +22,11 @@ export function closedSection(key: string, label: string, fields: readonly Field
 }
 
 /**
- * Opacity of the whole item, the first section of every kind: one control,
- * in one place, for any item or any mix of them.
+ * Opacity of the whole item: one control, in one place, for any item or any
+ * mix of them. Every kind lists it directly above Blur, so Opacity, Blur and
+ * Shadow read as the sections that apply to the whole item.
  */
-export const APPEARANCE_SECTION = openSection('appearance', 'Appearance', [
+export const OPACITY_SECTION = openSection('opacity', 'Opacity', [
   {
     widget: 'number',
     key: 'opacity',

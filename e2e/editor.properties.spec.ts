@@ -75,7 +75,7 @@ test.describe('editor properties flows', () => {
   test('PI-01 PI-05 shows the empty state, then one Opacity for a text, a shape, a line, a generator and an image together', async ({
     page,
   }) => {
-    // Every kind of item has the one Opacity, first in the panel; here at
+    // Every kind of item has the one Opacity, in its Opacity section; here at
     // different opacities, so the field reads Mixed and the edit sets one value.
     const items = [
       createRectangleFixture({ id: 'opacity-rect', x: 140, y: 160, width: 160, height: 90, opacity: 1 }),
@@ -99,8 +99,14 @@ test.describe('editor properties flows', () => {
     await openPropertiesTab(page);
 
     await expect(page.getByRole('heading', { name: '5 items selected' })).toBeVisible();
-    const appearance = page.locator('[data-section="appearance"]');
-    const opacity = appearance.getByRole('spinbutton', { name: 'Opacity' });
+    const opacitySection = page.locator('[data-section="opacity"]');
+    // The whole-item sections close the panel: Opacity, then Blur.
+    const sectionKeys = await page
+      .getByTestId('properties-tab-body')
+      .locator('[data-section]')
+      .evaluateAll((sections) => sections.map((section) => section.getAttribute('data-section')));
+    expect(sectionKeys.slice(-2)).toEqual(['opacity', 'blur']);
+    const opacity = opacitySection.getByRole('spinbutton', { name: 'Opacity' });
     await expect(opacity).toHaveValue('');
     await opacity.fill('0.4');
     await opacity.press('Enter');
@@ -758,7 +764,7 @@ test.describe('editor properties flows', () => {
     await clickItem(page, 'slider-rect');
     await openPropertiesTab(page);
     await expect(inspector.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
-    await expectSliders(page, 'Appearance', ['Opacity']);
+    await expectSliders(page, 'Opacity', ['Opacity']);
     await expectSliders(page, 'Stroke', ['Width']);
     await expectSliders(page, 'Geometry', ['Rotation', 'Corner radius']);
     await expectSliders(page, 'Blur', ['Radius']);
@@ -768,7 +774,7 @@ test.describe('editor properties flows', () => {
     await clickItem(page, 'slider-text');
     await openPropertiesTab(page);
     await expect(inspector.getByRole('heading', { name: 'Text' })).toBeVisible();
-    await expectSliders(page, 'Appearance', ['Opacity']);
+    await expectSliders(page, 'Opacity', ['Opacity']);
     await expectSliders(page, 'Text', ['Size']);
     await expect(page.getByRole('slider', { name: 'Size', exact: true })).toHaveAttribute('step', '1');
     await expect(page.getByRole('spinbutton', { name: 'Size value', exact: true })).toHaveAttribute('step', '1');
@@ -779,7 +785,7 @@ test.describe('editor properties flows', () => {
     await clickItem(page, 'slider-image');
     await openPropertiesTab(page);
     await expect(inspector.getByText('Slider Image')).toBeVisible();
-    await expectSliders(page, 'Appearance', ['Opacity']);
+    await expectSliders(page, 'Opacity', ['Opacity']);
     await expectSliders(page, 'Geometry', ['Rotation']);
   });
 

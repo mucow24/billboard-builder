@@ -475,7 +475,7 @@ describe('selectionInspectorModel', () => {
       'Tint strength',
       'Reset crop',
     ]);
-    expect(labelsOf('appearance')).toEqual(['Opacity']);
+    expect(labelsOf('opacity')).toEqual(['Opacity']);
     expect(labelsOf('shadow')).toEqual(['Opacity', 'Color', 'Blur Radius', 'Offset X', 'Offset Y']);
   });
 
@@ -894,7 +894,7 @@ describe('polygon descriptors', () => {
     ]);
     // With the Closed checkbox gone, a polygon has no Geometry rows at all.
     expect(geometrySection).toBeUndefined();
-    expect(sectionKeys).toEqual(['appearance', 'fill', 'stroke', 'polygon', 'blur', 'shadow']);
+    expect(sectionKeys).toEqual(['fill', 'stroke', 'polygon', 'opacity', 'blur', 'shadow']);
   });
 
   it('gives a line Stroke, Line and Geometry sections, with no Fill and no Polygon section', () => {
@@ -905,7 +905,7 @@ describe('polygon descriptors', () => {
       const labelsOf = (key: string) =>
         sections.find((section) => section.key === key)?.fields.map((field) => field.label);
 
-      expect(sectionKeys).toEqual(['appearance', 'stroke', 'line', 'geometry', 'blur', 'shadow']);
+      expect(sectionKeys).toEqual(['stroke', 'line', 'geometry', 'opacity', 'blur', 'shadow']);
       expect(sections.find((section) => section.key === 'line')?.label).toBe('Line');
       expect(labelsOf('stroke')).toEqual(['Color', 'Width']);
       expect(labelsOf('line')).toEqual(['Curve radius']);

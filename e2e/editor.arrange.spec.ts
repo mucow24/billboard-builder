@@ -5,10 +5,9 @@ import { collectLeafNodes, createProjectDocument, createRectangleFixture } from 
 import { openFreshEditor } from './support/startup';
 import { clickItem } from './support/canvas';
 import { saveAndReadProject, uploadProject } from './support/files';
-import { openPropertiesTab } from './support/panels';
 
 // The canvas is the fixtures' 1024 x 1024. Items are picked on the canvas and
-// arranged from the Properties panel's Arrange row.
+// arranged from the toolbar's Align and Distribute menus.
 
 const a = createRectangleFixture({ id: 'a', x: 100, y: 100, width: 200, height: 100 });
 const b = createRectangleFixture({ id: 'b', x: 500, y: 300, width: 100, height: 100 });
@@ -25,21 +24,34 @@ async function open(page: Page) {
   await uploadProject(page, createProjectDocument([a, b, c]), 'arrange.json');
 }
 
-const arrangeButton = (page: Page, name: string | RegExp) =>
-  page.getByRole('group', { name: 'Arrange' }).getByRole('button', { name });
+const arrangeControls = (page: Page) => page.getByRole('group', { name: 'Arrange controls' });
+const menuButton = (page: Page, name: 'Align' | 'Distribute') =>
+  arrangeControls(page).getByRole('button', { name, exact: true });
+const menu = (page: Page, name: 'Align' | 'Distribute') => arrangeControls(page).getByRole('group', { name, exact: true });
 
-test.describe('Arrange row', () => {
+/** Opens the toolbar's Align or Distribute menu and presses one of its options. */
+async function choose(page: Page, menuName: 'Align' | 'Distribute', option: string | RegExp) {
+  await menuButton(page, menuName).click();
+  await menu(page, menuName).getByRole('button', { name: option }).click();
+  // A choice closes the menu.
+  await expect(menu(page, menuName)).toHaveCount(0);
+}
+
+test.describe('Arrange menus', () => {
   test('PI-36 aligns one item to the canvas, several to their bounds, in one undo step each', async ({ page }) => {
     await open(page);
 
+    // Nothing selected: nothing can be arranged.
+    await expect(menuButton(page, 'Align')).toBeDisabled();
+    await expect(menuButton(page, 'Distribute')).toBeDisabled();
+
     await clickItem(page, 'b');
-    await openPropertiesTab(page);
-    await arrangeButton(page, 'Align horizontal centres to the canvas').click();
+    await choose(page, 'Align', 'Align horizontal centres to the canvas');
     await expect.poll(() => positions(page)).toMatchObject({ b: { x: 462, y: 300 } });
 
     await clickItem(page, 'a');
     await clickItem(page, 'c', { shiftKey: true });
-    await arrangeButton(page, 'Align bottom edges to the selection').click();
+    await choose(page, 'Align', 'Align bottom edges to the selection');
     // The selection's bottom is c's, at 800.
     await expect.poll(() => positions(page)).toMatchObject({ a: { x: 100, y: 700 }, c: { x: 340, y: 600 } });
 
@@ -51,12 +63,12 @@ test.describe('Arrange row', () => {
     await open(page);
     await clickItem(page, 'a');
     await clickItem(page, 'b', { shiftKey: true });
-    await openPropertiesTab(page);
-    // Two selected: distribute is offered but cannot run.
-    await expect(arrangeButton(page, /^Distribute horizontally/)).toBeDisabled();
+    // Two selected: Distribute is shown but cannot run, and says why.
+    await expect(menuButton(page, 'Distribute')).toBeDisabled();
+    await expect(menuButton(page, 'Distribute')).toHaveAttribute('title', 'Distribute (select three or more)');
 
     await clickItem(page, 'c', { shiftKey: true });
-    await arrangeButton(page, /^Distribute horizontally/).click();
+    await choose(page, 'Distribute', /^Distribute horizontally/);
     // Span 100 to 600, widths 400: gaps of 50. Ordered by centre: a, c, b. c goes to 350.
     await expect.poll(() => positions(page)).toEqual({
       a: { x: 100, y: 100 },
@@ -67,13 +79,40 @@ test.describe('Arrange row', () => {
     await expect.poll(() => positions(page)).toMatchObject({ c: { x: 340 } });
   });
 
-  test('PI-38 with To canvas on, several align to the canvas', async ({ page }) => {
+  test('PI-38 with To canvas on in the Align menu, several align to the canvas', async ({ page }) => {
     await open(page);
     await clickItem(page, 'a');
     await clickItem(page, 'b', { shiftKey: true });
-    await openPropertiesTab(page);
-    await page.getByRole('checkbox', { name: 'To canvas' }).check();
-    await arrangeButton(page, 'Align right edges to the canvas').click();
+    await menuButton(page, 'Align').click();
+    await menu(page, 'Align').getByRole('checkbox', { name: 'To canvas' }).check();
+    await menu(page, 'Align').getByRole('button', { name: 'Align right edges to the canvas' }).click();
+    await expect(menu(page, 'Align')).toHaveCount(0);
     await expect.poll(() => positions(page)).toMatchObject({ a: { x: 824 }, b: { x: 924 } });
+  });
+
+  test('PI-36 the Align menu stays inside the window and closes on Escape and on an outside click', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await open(page);
+    await clickItem(page, 'a');
+    await clickItem(page, 'b', { shiftKey: true });
+
+    await menuButton(page, 'Align').click();
+    const box = await menu(page, 'Align').boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(900);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(700);
+
+    await page.keyboard.press('Escape');
+    await expect(menu(page, 'Align')).toHaveCount(0);
+    await expect(menuButton(page, 'Align')).toBeFocused();
+
+    await menuButton(page, 'Align').click();
+    await expect(menu(page, 'Align')).toBeVisible();
+    await page.mouse.click(5, 690);
+    await expect(menu(page, 'Align')).toHaveCount(0);
+    // Nothing moved.
+    await expect.poll(() => positions(page)).toMatchObject({ a: { x: 100, y: 100 }, b: { x: 500, y: 300 } });
   });
 });

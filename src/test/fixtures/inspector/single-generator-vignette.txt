@@ -1,11 +1,4 @@
 # Selection: generator-vignette
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"mixed":false,"value":1}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to generator-vignette: {"opacity":0}
-    commit 0.5 to generator-vignette: {"opacity":0.5}
-    commit 1 to generator-vignette: {"opacity":1}
 [generator] "Vignette"
   gen_intensity "Intensity" number
     shows {"disabled":false,"mixed":false,"value":0.12}
@@ -13,6 +6,13 @@
     commit 0 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0}}
     commit 0.5 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.5}}
     commit 1 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":1}}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-vignette: {"opacity":0}
+    commit 0.5 to generator-vignette: {"opacity":0.5}
+    commit 1 to generator-vignette: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"mixed":false,"value":4}

@@ -1,11 +1,4 @@
 # Selection: polygon
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"mixed":false,"value":0.7}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to polygon: {"opacity":0}
-    commit 0.5 to polygon: {"opacity":0.5}
-    commit 1 to polygon: {"opacity":1}
 [fill] "Fill"
   gradientFill "Fill" custom
     shows {"disabled":false,"mixed":false,"parts":{"gradientEnabled":{"mixed":false,"value":false},"secondaryFill":{"mixed":false,"value":"#0840e9"}},"value":"#445566"}
@@ -47,6 +40,13 @@
     shows {"disabled":false,"mixed":false,"value":null}
     settings {"tooltip":"Flip the polygon left to right in place, gradient and all. Click again to flip it back."}
     commit true to polygon: {"gradientAngle":-90,"vertices":[{"x":220,"y":10},{"x":20,"y":60},{"x":120,"y":210}]}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.7}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to polygon: {"opacity":0}
+    commit 0.5 to polygon: {"opacity":0.5}
+    commit 1 to polygon: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"mixed":false,"value":1}

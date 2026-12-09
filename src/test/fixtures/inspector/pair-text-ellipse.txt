@@ -1,14 +1,4 @@
 # Selection: text, ellipse
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"firstValue":0.9,"mixed":true,"value":null}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to ellipse: {"opacity":0}
-    commit 0 to text: {"opacity":0}
-    commit 0.5 to ellipse: {"opacity":0.5}
-    commit 0.5 to text: {"opacity":0.5}
-    commit 1 to ellipse: {"opacity":1}
-    commit 1 to text: {"opacity":1}
 [fill] "Fill"
   gradientFill "Fill" custom
     shows {"disabled":false,"firstValue":"#fafafa","mixed":true,"parts":{"gradientEnabled":{"mixed":false,"value":true},"secondaryFill":{"mixed":true,"value":null}},"value":null}
@@ -100,6 +90,16 @@
     commit 180 to text: {"rotation":180,"x":500,"y":200}
     commit 360 to ellipse: {"rotation":360,"x":200,"y":150}
     commit 360 to text: {"rotation":360,"x":100,"y":80}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"firstValue":0.9,"mixed":true,"value":null}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to ellipse: {"opacity":0}
+    commit 0 to text: {"opacity":0}
+    commit 0.5 to ellipse: {"opacity":0.5}
+    commit 0.5 to text: {"opacity":0.5}
+    commit 1 to ellipse: {"opacity":1}
+    commit 1 to text: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"firstValue":2,"mixed":true,"value":null}

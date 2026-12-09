@@ -1,14 +1,4 @@
 # Selection: rectangle, ngon
-[appearance] "Appearance"
-  opacity "Opacity" number
-    shows {"disabled":false,"mixed":false,"value":0.7}
-    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
-    commit 0 to ngon: {"opacity":0}
-    commit 0 to rectangle: {"opacity":0}
-    commit 0.5 to ngon: {"opacity":0.5}
-    commit 0.5 to rectangle: {"opacity":0.5}
-    commit 1 to ngon: {"opacity":1}
-    commit 1 to rectangle: {"opacity":1}
 [fill] "Fill"
   gradientFill "Fill" custom
     shows {"disabled":false,"firstValue":"#112233","mixed":true,"parts":{"gradientEnabled":{"mixed":false,"value":false},"secondaryFill":{"mixed":true,"value":null}},"value":null}
@@ -100,6 +90,16 @@
     commit 180 to rectangle: {"rotation":180,"x":500,"y":350}
     commit 360 to ngon: {"rotation":360,"x":200,"y":150}
     commit 360 to rectangle: {"rotation":360,"x":200,"y":150}
+[opacity] "Opacity"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.7}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to ngon: {"opacity":0}
+    commit 0 to rectangle: {"opacity":0}
+    commit 0.5 to ngon: {"opacity":0.5}
+    commit 0.5 to rectangle: {"opacity":0.5}
+    commit 1 to ngon: {"opacity":1}
+    commit 1 to rectangle: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"mixed":false,"value":1}
