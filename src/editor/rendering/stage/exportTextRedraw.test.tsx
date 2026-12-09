@@ -106,18 +106,6 @@ describe('withTextDrawnAt', () => {
     expect(ticker.stop).not.toHaveBeenCalled();
   });
 
-  // B99: on screen a text is placed on the grid of 100% (the device pixel
-  // ratio), in an export on the export's. At 200% on a 1x display it is drawn
-  // at 2, but placed on the grid of 1: an export at 2 draws it again, so the
-  // file is the one an export at 2 makes from any other zoom.
-  it('draws the text again where it is at the export resolution but placed on another grid', async () => {
-    const { container } = render(<PixiTextContent item={item} zoom={2} devicePixelRatio={1} />);
-    const { renderer, render: drawn } = fakeRenderer();
-    const extract = vi.fn(() => resolutions(container));
-    expect(await withTextDrawnAt(renderer, new Container(), fakeTicker(), 2, extract)).toEqual([2]);
-    expect(drawn).toHaveBeenCalledTimes(1);
-  });
-
   it('starts a ticker that was stopped before the export only when it was running', async () => {
     render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
     const ticker = { ...fakeTicker(), started: false };
@@ -168,7 +156,7 @@ describe('withTextDrawnAt', () => {
   it('fails the export, extracting nothing, when a text is not drawn in time, and puts the text back', async () => {
     const { container } = render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
     // A text that never gets drawn at the export resolution.
-    noteTextDrawn(stuck, { drawn: 1.5, grid: 1.5, screen: 1.5, screenGrid: 1.5 });
+    noteTextDrawn(stuck, { drawn: 1.5, screen: 1.5 });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const extract = vi.fn(() => 'file');
     const ticker = fakeTicker();

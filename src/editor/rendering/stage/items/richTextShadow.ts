@@ -22,7 +22,7 @@
 import { CanvasTextGenerator, CanvasTextMetrics, Color, TextStyle } from 'pixi.js';
 import type { TextStyleOptions } from 'pixi.js';
 
-import { snapOffsetToTexels } from '../../../text/textBaseline';
+import { snapOffsetToTexels, TEXT_PLACEMENT_GRID } from '../../../text/textBaseline';
 import { shadowBlurReach } from '../../../text/textInkOverhang';
 import { shadowCanvasRects } from '../../../text/textShadowCanvas';
 import type { TexelRect } from '../../../text/textShadowCanvas';
@@ -61,8 +61,6 @@ export interface RichTextShadowInput {
   shadow: { angle: number; distance: number; blur: number; color: string };
   /** The resolution the current zoom calls for, in texels per px. */
   requestedResolution: number;
-  /** The grid the texts are placed on, in texels per px: that of 100% (B99, `useTextResolution`). */
-  placementGrid: number;
 }
 
 export interface RichTextShadowImage {
@@ -82,7 +80,7 @@ const SOLID = '#000000';
  * draw it with or from.
  */
 export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextShadowImage | null {
-  const { casters, shadow, requestedResolution, placementGrid } = input;
+  const { casters, shadow, requestedResolution } = input;
   if (typeof document === 'undefined' || casters.length === 0) return null;
 
   const strokeWidth = input.strokeWidth > 0 ? input.strokeWidth : 0;
@@ -130,20 +128,20 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
   );
 
   // Texels are counted from the item's left edge and from the top of the first
-  // line. Every fragment is placed as its texts are, on the grid of 100%
+  // line. Every fragment is placed as its texts are, on whole px of the canvas
   // (B99), and put on the nearest texel: a fraction of a texel off wherever
-  // the resolution is not a whole multiple of that grid's, as other lines are
-  // wherever the line height is not a whole number of texels.
+  // the resolution is not a whole number, as other lines are wherever the line
+  // height is not a whole number of texels.
   const originY = casters[0].lineTop;
 
   const pieces = measured.map(({ caster, inkRoom }) => {
     // Padding and position as the fragment's own stroke text has them (see
     // `strokedTextPlacement`): the glyphs land on the texels its fill is on.
     const placement = strokedTextPlacement(inkRoom, strokeWidth, resolution);
-    const x = snapOffsetToTexels(caster.left, placementGrid) + placement.offset - placement.padding;
+    const x = snapOffsetToTexels(caster.left, TEXT_PLACEMENT_GRID) + placement.offset - placement.padding;
     const y =
       caster.lineTop +
-      snapOffsetToTexels(caster.baselineShift, placementGrid) +
+      snapOffsetToTexels(caster.baselineShift, TEXT_PLACEMENT_GRID) +
       placement.offset -
       placement.padding;
     const { canvasAndContext, frame } = CanvasTextGenerator.getCanvasAndContext({

@@ -11,8 +11,8 @@ import { openEditorWithSavedCanvas, waitForBundledFonts } from './support/startu
  * held still, then draws it again for the zoom (`useSettledZoom`). The text
  * was placed on the texel grid of the zoom's resolution, so the picture drawn
  * again jumped by up to half an old texel times the zoom step: a whole screen
- * pixel at 1.5x from 100% to 200%. It is placed on the grid of 100% (the
- * device pixel ratio) at every zoom, so the redraw leaves it where it was.
+ * pixel at 1.5x from 100% to 200%. It is placed on whole px of the canvas
+ * at every zoom, so the redraw leaves it where it was.
  *
  * What remains, and this test allows for: the browser puts each line's
  * baseline on a whole pixel of the text's own canvas, glyph advances differ
