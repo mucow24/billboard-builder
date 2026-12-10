@@ -657,7 +657,9 @@
       "seed": 1016,
       "generatorParams": {
         "generatorType": "vignette",
-        "intensity": 0.12
+        "intensity": 0.12,
+        "vignetteShape": "circle",
+        "vignetteSize": 0.35
       }
     },
     {
@@ -686,7 +688,9 @@
       "seed": 1017,
       "generatorParams": {
         "generatorType": "vignette",
-        "intensity": 1
+        "intensity": 1,
+        "vignetteShape": "circle",
+        "vignetteSize": 0.35
       }
     },
     {

@@ -3,9 +3,22 @@
   gen_intensity "Intensity" number
     shows {"disabled":false,"mixed":false,"value":0.12}
     settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"How dark the edges get, from 0 (no darkening) to 1 (black)."}
-    commit 0 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0}}
-    commit 0.5 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.5}}
-    commit 1 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":1}}
+    commit 0 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0,"vignetteShape":"circle","vignetteSize":0.35}}
+    commit 0.5 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.5,"vignetteShape":"circle","vignetteSize":0.35}}
+    commit 1 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":1,"vignetteShape":"circle","vignetteSize":0.35}}
+  gen_vignetteShape "Shape" custom
+    shows {"disabled":false,"mixed":false,"options":[{"label":"Circle","value":"circle"},{"label":"Edges","value":"edges"},{"label":"Rounded","value":"rounded"}],"value":"circle"}
+    settings {"tooltip":"Circle darkens toward a round edge whatever the canvas shape. Edges darkens in from each edge, meeting in square corners; Rounded rounds those corners."}
+    commit "edges" to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"edges","vignetteSize":0.35}}
+    commit "rounded" to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"rounded","vignetteSize":0.35}}
+    commit "circle" to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"circle","vignetteSize":0.35}}
+  gen_vignetteSize "Size" number
+    shows {"disabled":false,"mixed":false,"value":0.35}
+    settings {"digits":2,"max":1,"min":0.05,"slider":true,"step":0.01,"textMax":"Infinity","textMin":0,"tooltip":"How far in from the edges the darkening reaches, as a share of the canvas's shorter side. Edges and Rounded only."}
+    commit 0.05 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"circle","vignetteSize":0.05}}
+    commit 0.525 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"circle","vignetteSize":0.525}}
+    commit 1 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"circle","vignetteSize":1}}
+    commit 2 to generator-vignette: {"generatorParams":{"generatorType":"vignette","intensity":0.12,"vignetteShape":"circle","vignetteSize":2}}
 [opacity] "Opacity"
   opacity "Opacity" number
     shows {"disabled":false,"mixed":false,"value":1}

@@ -7,8 +7,9 @@ import { addGenerator, clickLayerRow, openLayersTab, openPropertiesTab } from '.
 import { exportPngPixels, saveAndReadProject } from './support/files';
 
 // Settings the generators gained in 2026-12: Shapes' Count up to 1024 on its
-// slider, the Diagonal Bands moved up and down, and the Perspective Grid's
-// Front and Back height, Width, offsets and Rotation. Each is set in the
+// slider, the Diagonal Bands moved up and down, the Perspective Grid's
+// Front and Back height, Width, offsets and Rotation, and the Vignette's
+// Shape and Size. Each is set in the
 // Properties panel and read back from the exported PNG.
 
 /** Adds a generator and opens its settings in the Properties panel. */
@@ -121,5 +122,39 @@ test.describe('generator settings', () => {
     const saved = await saveAndReadProject(page);
     const nodes = saved.nodes as Array<{ generatorParams?: { count?: number } }>;
     expect(nodes.map((node) => node.generatorParams?.count)).toContain(1024);
+  });
+
+  test('PI-45 a Vignette darkens in from the edges, in square corners or rounded ones', async ({ page }) => {
+    await addAndOpen(page, 'Vignette');
+    await typeSetting(page, 'Intensity', '1');
+    await typeSetting(page, 'Size', '0.25');
+    const { width, height } = await canvasSize(page);
+    // Size is a share of the shorter side; half way into that reach a side is half dark.
+    const half = Math.min(width, height) * 0.125;
+    const points = [
+      { x: Math.round(half), y: Math.round(half) }, // a corner, half way in from both edges
+      { x: Math.round(half), y: Math.round(height / 2) }, // a side, half way in
+      { x: Math.round(width / 2), y: Math.round(height / 2) }, // the middle
+      { x: 2, y: 2 }, // the canvas's corner
+    ];
+    // Black on a transparent canvas: how dark is how opaque.
+    const darkness = async () => (await exportPngPixels(page, points)).map((p) => p.a / 255);
+
+    await page.getByRole('button', { name: 'Edges', exact: true }).click();
+    const [edgesCorner, edgesSide, edgesMiddle] = await darkness();
+    expect(edgesSide).toBeCloseTo(0.5, 1);
+    expect(edgesCorner, 'square corner: as dark as the side').toBeCloseTo(0.5, 1);
+    expect(edgesMiddle).toBe(0);
+
+    await page.getByRole('button', { name: 'Rounded', exact: true }).click();
+    const [roundedCorner, roundedSide, roundedMiddle, canvasCorner] = await darkness();
+    expect(roundedSide).toBeCloseTo(0.5, 1);
+    expect(roundedCorner, 'rounded corner: darker than the side').toBeCloseTo(Math.SQRT1_2, 1);
+    expect(roundedMiddle).toBe(0);
+    expect(canvasCorner).toBeGreaterThan(0.98);
+
+    const saved = await saveAndReadProject(page);
+    const nodes = saved.nodes as Array<{ generatorParams?: { vignetteShape?: string } }>;
+    expect(nodes.map((node) => node.generatorParams?.vignetteShape)).toContain('rounded');
   });
 });

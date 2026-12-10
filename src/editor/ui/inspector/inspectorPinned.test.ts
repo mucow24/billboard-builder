@@ -156,6 +156,7 @@ const CUSTOM_SAMPLES: Record<string, unknown[]> = {
   formatting: [...TEXT_STYLE_TOGGLES.map((style) => ({ style, value: true })), { style: 'bold', value: false }],
   align: ['left', 'right'],
   verticalAlign: ['top', 'bottom'],
+  gen_vignetteShape: ['edges', 'rounded', 'circle'],
   mirror: [true],
   mirrorHorizontal: [true, false],
   resetCrop: [true],

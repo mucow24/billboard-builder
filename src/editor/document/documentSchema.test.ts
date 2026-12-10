@@ -803,6 +803,20 @@ describe('a generator layer opened from its field list', () => {
     },
   );
 
+  it('opens a Vignette whose Shape is no shape it has as a Circle, and says so', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const vignette = createGeneratorItem('vignette', 1024, 1024);
+
+    const opened = openedSettings(
+      fileWith({ ...vignette, name: 'Dark', generatorParams: { ...vignette.generatorParams, vignetteShape: 'oval' } }),
+    );
+
+    expect(opened).toMatchObject({ vignetteShape: 'circle' });
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      'Opened with 1 setting of the wrong type, each read as missing: generator "Dark" generatorParams.vignetteShape.',
+    ]);
+  });
+
   it('names a wrong-typed setting in a line of its own, beside the values moved into range', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const shapes = createGeneratorItem('shapes', 1024, 1024);
