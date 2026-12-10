@@ -29,6 +29,16 @@ const renderer = process.env.BB_E2E_RENDERER || 'gpu';
 if (renderer !== 'gpu' && renderer !== 'software') {
   throw new Error(`BB_E2E_RENDERER is "${renderer}": it is "gpu" (the default) or "software".`);
 }
+// WARP is Direct3D, so only Windows has it. Elsewhere Chromium gave the page
+// no WebGL at all, Pixi fell back to its 2D canvas renderer, and every test
+// that exports threw inside Pixi ("reading 'push'", B103). A Linux cloud
+// session needs no switch: its Chromium already draws in software (SwiftShader).
+if (renderer === 'software' && process.platform !== 'win32') {
+  throw new Error(
+    'BB_E2E_RENDERER=software asks for Windows\' software renderer (WARP), which only Windows has. ' +
+      'Unset it: off Windows the default already draws in software (SwiftShader in a cloud session).',
+  );
+}
 
 // GitHub sets CI on its runners. Their four cores are the software renderer's:
 // no video is recorded there, and the build gets longer to finish.

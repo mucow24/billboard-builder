@@ -73,7 +73,9 @@ npm run e2e -- e2e/foo.spec.ts -g "title"
 
 Every run builds the checkout with the test harness in and serves it on a
 free port (`--headed` to watch); a bare `npx playwright test` refuses to
-start. To draw as GitHub's runners do, set `BB_E2E_RENDERER` to `software`.
+start. To draw as GitHub's runners do, set `BB_E2E_RENDERER` to `software`:
+on Windows only, where that renderer exists. A cloud session sets nothing:
+its Chromium already draws in software, and the switch refuses to run there.
 
 Specs take `test` and `expect` from `e2e/support/test.ts` (lint enforces it).
 Its `test` fails a test in which a page threw an uncaught error, unless the
