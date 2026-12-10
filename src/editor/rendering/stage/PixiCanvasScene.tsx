@@ -1,4 +1,4 @@
-import { Suspense, forwardRef, lazy, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Suspense, forwardRef, lazy, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
 import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
 import type { FederatedPointerEvent, FederatedWheelEvent, Container as PixiContainer } from 'pixi.js';
@@ -131,8 +131,6 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     }, [size.width, size.height, devicePixelRatio, rendererReady]);
 
     useWheelKeptFromPage(appRef, rendererReady);
-    // B91: what text gave back to Pixi's pools when drawn for the zoom before.
-    useTextTexturesFreedAfterRedraw(appRef, rendererReady, `${rasterZoom}@${devicePixelRatio}`);
     // B92: the items are made again when the WebGL context comes back, so text is drawn anew.
     const contextRestores = useContextRestores(appRef, rendererReady);
 
@@ -453,6 +451,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
           </pixiContainer>
         </pixiContainer>
         {/* Last, so that the rest of the scene's effects have run before its own. */}
+        <TextTexturesFreed appRef={appRef} rendererReady={rendererReady} resolutionKey={`${rasterZoom}@${devicePixelRatio}`} />
         <DocumentDrawnNote document={doc} />
       </Application>
     );
@@ -467,6 +466,16 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     );
   },
 );
+
+/**
+ * B91: frees what text gave back to Pixi's pools when it was drawn for the
+ * zoom or pixel ratio before. Inside the scene's own renderer, after the
+ * items, so that it looks in the commit that drew them (B105).
+ */
+function TextTexturesFreed(props: { appRef: RefObject<ApplicationRef | null>; rendererReady: boolean; resolutionKey: string }) {
+  useTextTexturesFreedAfterRedraw(props.appRef, props.rendererReady, props.resolutionKey);
+  return null;
+}
 
 /**
  * Notes, from inside the scene's own renderer, that the scene has drawn
