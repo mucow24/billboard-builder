@@ -53,6 +53,12 @@ like any other):
 $env:BB_E2E_RENDERER = 'software'; npm run e2e -- e2e/foo.spec.ts
 ```
 
+The switch is for Windows: WARP is Direct3D. Anywhere else the run refuses to
+start with it set (B103: Chromium gave the page no WebGL, Pixi fell back to its
+2D canvas renderer, and every test that exports threw inside Pixi). A Linux
+cloud session needs no switch, since its Chromium draws in software already
+(SwiftShader).
+
 ## Reports
 
 Every run writes Playwright's JSON report to `test-results/e2e-report.json`
