@@ -1,30 +1,45 @@
 # Selection: generator-scanlines
 [generator] "Scanlines"
-  gen_scanlineColor "Scanline Color" color
-    shows {"disabled":false,"mixed":false,"value":"#000000"}
-    settings {"tooltip":"Color of the lines."}
-    commit "#123456" to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#123456","scanlineHeight":5,"scanlineSpacing":5}}
-    commit "#abcdef80" to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#abcdef80","scanlineHeight":5,"scanlineSpacing":5}}
+  gen_scanlineColor "Scanline Color" custom
+    shows {"disabled":false,"mixed":false,"parts":{"gradientEnabled":{"mixed":false,"value":false},"secondaryFill":{"mixed":false,"value":"#30f2ff"}},"value":"#000000"}
+    settings {"tooltip":"Color of the lines. With the gradient on, the color it starts from."}
+    commit {"kind":"primaryColor","value":"#123456"} to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#123456","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit {"kind":"secondaryColor","value":"#654321"} to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#654321","scanlineSpacing":5}}
+    commit {"kind":"swap"} to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#30f2ff","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#000000","scanlineSpacing":5}}
+    commit {"kind":"toggleGradient","value":true} to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":true,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit {"kind":"toggleGradient","value":false} to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+  gen_scanlineGradientAngle "Gradient angle" number
+    shows {"disabled":true,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Direction of the gradient in degrees. 0 runs top to bottom and 90 left to right. Only available while the gradient is on."}
+    commit -180 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":-180,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 0 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 180 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":180,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 360 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":360,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+  gen_scanlineGradientPerLine "Gradient per line" boolean
+    shows {"disabled":true,"mixed":false,"value":false}
+    settings {"tooltip":"On, the gradient runs across each line by itself, so a top-to-bottom gradient repeats in every line. Off, it runs across the whole canvas."}
+    commit true to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":true,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit false to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
   gen_opacity "Line opacity" number
     shows {"disabled":false,"mixed":false,"value":1}
     settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Transparency of the lines, from 0 (invisible) to 1 (solid)."}
-    commit 0 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
-    commit 0.5 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0.5,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
-    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
+    commit 0 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 0.5 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0.5,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
   gen_scanlineHeight "Height" number
     shows {"disabled":false,"mixed":false,"value":5}
     settings {"digits":0,"integer":true,"max":20,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Thickness of each line, in pixels."}
-    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":1,"scanlineSpacing":5}}
-    commit 11 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":11,"scanlineSpacing":5}}
-    commit 20 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":20,"scanlineSpacing":5}}
-    commit 40 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":40,"scanlineSpacing":5}}
+    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":1,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 11 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":11,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 20 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":20,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
+    commit 40 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":40,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":5}}
   gen_scanlineSpacing "Spacing" number
     shows {"disabled":false,"mixed":false,"value":5}
     settings {"digits":0,"integer":true,"max":20,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":0,"tooltip":"Gap between lines, in pixels."}
-    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":1}}
-    commit 11 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":11}}
-    commit 20 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":20}}
-    commit 40 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":40}}
+    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":1}}
+    commit 11 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":11}}
+    commit 20 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":20}}
+    commit 40 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineGradient":false,"scanlineGradientAngle":0,"scanlineGradientPerLine":false,"scanlineHeight":5,"scanlineSecondaryColor":"#30f2ff","scanlineSpacing":40}}
 [opacity] "Opacity"
   opacity "Opacity" number
     shows {"disabled":false,"mixed":false,"value":1}

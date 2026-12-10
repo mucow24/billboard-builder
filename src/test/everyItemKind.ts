@@ -139,6 +139,10 @@ const GENERATOR_PARAMS: { [K in GeneratorParams['generatorType']]: Extract<Gener
   scanlines: {
     generatorType: 'scanlines',
     scanlineColor: '#777777',
+    scanlineSecondaryColor: '#787878',
+    scanlineGradient: true,
+    scanlineGradientAngle: 45,
+    scanlineGradientPerLine: true,
     opacity: 0.5,
     scanlineHeight: 2,
     scanlineSpacing: 3,

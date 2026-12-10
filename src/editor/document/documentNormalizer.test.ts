@@ -766,6 +766,10 @@ describe('document normalizer', () => {
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual({
       generatorType: 'scanlines',
       scanlineColor: '#112233',
+      scanlineSecondaryColor: '#30f2ff',
+      scanlineGradient: false,
+      scanlineGradientAngle: 0,
+      scanlineGradientPerLine: false,
       opacity: 128 / 255,
       scanlineHeight: 2,
       scanlineSpacing: 3,
@@ -803,6 +807,10 @@ describe('document normalizer', () => {
     scanlines.generatorParams = {
       generatorType: 'scanlines',
       scanlineColor: '#11223380',
+      scanlineSecondaryColor: '#30f2ff',
+      scanlineGradient: false,
+      scanlineGradientAngle: 0,
+      scanlineGradientPerLine: false,
       opacity: 0.4,
       scanlineHeight: 2,
       scanlineSpacing: 3,

@@ -822,8 +822,11 @@ describe('selectionInspectorModel', () => {
         'gen_scanlineSpacing',
       ]),
     );
-    expect(generatorSection?.fields.map((field) => field.label).slice(0, 2)).toEqual([
+    // The gradient's second color and its switch are in the Scanline Color widget.
+    expect(generatorSection?.fields.map((field) => field.label).slice(0, 4)).toEqual([
       'Scanline Color',
+      'Gradient angle',
+      'Gradient per line',
       'Line opacity',
     ]);
 

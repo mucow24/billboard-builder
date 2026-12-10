@@ -4,6 +4,9 @@ import type { GradientFillAction } from './fields/fieldTypes';
 
 interface GradientFillWidgetProps {
   disabled: boolean;
+  /** What the two colors are called: the fill's by default. */
+  primaryLabel?: string;
+  secondaryLabel?: string;
   gradientEnabled: boolean;
   gradientMixed: boolean;
   primaryColor: string;
@@ -15,6 +18,8 @@ interface GradientFillWidgetProps {
 
 export function GradientFillWidget({
   disabled,
+  primaryLabel = 'Fill',
+  secondaryLabel = 'Secondary fill',
   gradientEnabled,
   gradientMixed,
   primaryColor,
@@ -32,7 +37,7 @@ export function GradientFillWidget({
     <div className="gradient-fill-widget">
       <ColorPickerControl
         disabled={disabled}
-        label="Fill"
+        label={primaryLabel}
         title="Main fill color. With the gradient on, this is the color the gradient starts from."
         mixed={primaryMixed}
         value={primaryColor}
@@ -51,7 +56,7 @@ export function GradientFillWidget({
       </button>
       <ColorPickerControl
         disabled={secondaryDisabled}
-        label="Secondary fill"
+        label={secondaryLabel}
         title="Color the gradient ends on. Only available while the gradient is on."
         mixed={secondaryMixed}
         value={secondaryColor}

@@ -16,6 +16,10 @@ describe('scanlinesGeneratorSpec', () => {
     expect(scanlinesGeneratorSpec.createDefaultParams()).toEqual({
       generatorType: 'scanlines',
       scanlineColor: '#000000',
+      scanlineSecondaryColor: '#30f2ff',
+      scanlineGradient: false,
+      scanlineGradientAngle: 0,
+      scanlineGradientPerLine: false,
       opacity: 1,
       scanlineHeight: 5,
       scanlineSpacing: 5,
@@ -60,5 +64,77 @@ describe('scanlinesGeneratorSpec', () => {
 
     expect(fills).toEqual(['rgba(0, 0, 0, 0)']);
     expect(lines).toHaveLength(2);
+  });
+
+  describe('with the gradient on', () => {
+    const gradientOf = (calls: ReturnType<typeof createRecorder>['calls']) => {
+      const [style] = callsNamed(calls, 'fillStyle').at(-1) ?? [];
+      return style as unknown as { line: number[]; stops: [number, string][] };
+    };
+    const drawGradient = (overrides: Partial<ScanlinesGeneratorParams>) => {
+      const { target: ctx, calls } = createRecorder(createFakeContext2D());
+      const params = {
+        ...scanlinesGeneratorSpec.createDefaultParams(),
+        scanlineColor: '#ff0000',
+        scanlineSecondaryColor: '#0000ff',
+        scanlineGradient: true,
+        opacity: 0.5,
+        ...overrides,
+      };
+      scanlinesGeneratorSpec.draw(ctx, 8, 16, params, 0);
+      return { calls, gradient: gradientOf(calls) };
+    };
+
+    it('runs one gradient across the whole canvas, from the color to the second, both at the line opacity', () => {
+      const { calls, gradient } = drawGradient({});
+
+      // 0 degrees: top to bottom, down the middle of the canvas.
+      expect(gradient.line).toEqual([4, 0, 4, 16]);
+      expect(gradient.stops).toEqual([
+        [0, 'rgba(255, 0, 0, 0.5)'],
+        [1, 'rgba(0, 0, 255, 0.5)'],
+      ]);
+      expect(callsNamed(calls, 'fillRect')).toEqual([
+        [0, 0, 8, 5],
+        [0, 10, 8, 5],
+      ]);
+      expect(callsNamed(calls, 'translate')).toEqual([]);
+    });
+
+    it('runs the gradient across each line by itself with Gradient per line on', () => {
+      const { calls, gradient } = drawGradient({ scanlineGradientPerLine: true });
+
+      // One line's box: 8 wide, 5 high; each line is drawn there, moved down to its place.
+      expect(gradient.line).toEqual([4, 0, 4, 5]);
+      expect(callsNamed(calls, 'translate')).toEqual([
+        [0, 0],
+        [0, 10],
+      ]);
+      expect(callsNamed(calls, 'fillRect')).toEqual([
+        [0, 0, 8, 5],
+        [0, 0, 8, 5],
+      ]);
+    });
+
+    it('turns the gradient by its angle: 90 runs left to right', () => {
+      const { gradient } = drawGradient({ scanlineGradientAngle: 90 });
+
+      expect(gradient.line.map((value) => Math.round(value * 1e9) / 1e9 + 0)).toEqual([0, 8, 8, 8]);
+    });
+
+    it('is a solid color again with the gradient off, whatever the other gradient settings', () => {
+      const { lines, fills } = draw(8, 16, {
+        scanlineSecondaryColor: '#0000ff',
+        scanlineGradient: false,
+        scanlineGradientAngle: 45,
+        scanlineGradientPerLine: true,
+      });
+
+      expect(fills).toEqual(['rgba(0, 0, 0, 1)']);
+      expect(lines).toEqual([
+        [0, 0, 8, 5],
+        [0, 10, 8, 5],
+      ]);
+    });
   });
 });
