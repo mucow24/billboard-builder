@@ -9,12 +9,11 @@
  * needed. An export already frees what it adds (`exportTextRedraw`); this
  * does the same once the text is drawn for a new resolution.
  */
-import { useEffect, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 import type { ApplicationRef } from '@pixi/react';
 import { UPDATE_PRIORITY, type Application } from 'pixi.js';
 
 import { stageFramesOf } from './drawOnChange';
-import { whenTextsDrawn } from './items/exportTextResolution';
 import { freeIdleInPools } from './pooledTextures';
 
 /**
@@ -36,11 +35,20 @@ function afterNextFrame(app: Application, then: () => void): () => void {
 }
 
 /**
- * Once every text is drawn for `resolutionKey` (`whenTextsDrawn`) and the
- * stage has drawn a frame of it, frees all that Pixi's pools hold idle
- * (`freeIdleInPools`): Pixi's text gives its old picture back as the frame
- * draws it at the new resolution, so after that frame the pools hold it, with
- * whatever text edited since left there too.
+ * Once the stage has drawn a frame of the text drawn for `resolutionKey`,
+ * frees all that Pixi's pools hold idle (`freeIdleInPools`): Pixi's text
+ * gives its old picture back as the frame draws it at the new resolution, so
+ * after that frame the pools hold it, with whatever text edited since left
+ * there too.
+ *
+ * Call it inside `<Application>` (B105). @pixi/react renders the items in a
+ * React root of its own, which commits after the page's, and the text items
+ * take the zoom and pixel ratio there, in the same commit as this hook: its
+ * layout effect counts frames from that commit, so the first frame after it
+ * is the one that draws the text again, whichever frame comes next. From the
+ * page's root, or from a passive effect, a frame could fall between the look
+ * and the text's commit, and the stage, which draws only on a change, then
+ * kept the old pictures until the next one.
  *
  * Nothing is freed while an export holds the text at its own resolution: an
  * export stops the ticker, so no frame is drawn, and frees what it added
@@ -51,22 +59,9 @@ export function useTextTexturesFreedAfterRedraw(
   rendererReady: boolean,
   resolutionKey: string,
 ): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const app = appRef.current?.getApplication();
     if (!rendererReady || !app) return undefined;
-    let cancelWait = () => {};
-    let cancelled = false;
-    whenTextsDrawn().then(
-      () => {
-        if (cancelled) return;
-        cancelWait = afterNextFrame(app, freeIdleInPools);
-      },
-      // Not drawn in time: the next key, or the next settle, tries again.
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-      cancelWait();
-    };
+    return afterNextFrame(app, freeIdleInPools);
   }, [appRef, rendererReady, resolutionKey]);
 }
