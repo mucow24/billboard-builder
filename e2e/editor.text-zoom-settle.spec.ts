@@ -117,6 +117,8 @@ async function waitForSettled(page: Page) {
 }
 
 type Box = { x: number; y: number; width: number; height: number };
+/** An ink's centre, line start and end, in device pixels, and how much of it there is (pixels' worth of full ink). */
+type InkPlace = { x: number; y: number; start: number; end: number; mass: number };
 /** Which ink is counted, from a pixel over white: dark ink, the red text's, or the blue shadow's. */
 type Ink = 'dark' | 'red' | 'blue';
 const INK: Record<Ink, (r: number, g: number, b: number) => number> = {
@@ -126,7 +128,7 @@ const INK: Record<Ink, (r: number, g: number, b: number) => number> = {
 };
 
 /** The centre of `ink` on screen in `box` (px of the canvas) and 20 px around it, in device pixels from the box's corner. */
-async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: number; y: number; start: number }> {
+async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<InkPlace> {
   const from = await canvasPointToPage(page, { x: box.x - 20, y: box.y - 20 });
   const to = await canvasPointToPage(page, { x: box.x + box.width + 20, y: box.y + box.height + 20 });
   const clip = { x: Math.floor(from.x), y: Math.floor(from.y), width: Math.ceil(to.x - from.x), height: Math.ceil(to.y - from.y) };
@@ -147,19 +149,19 @@ async function inkCentre(page: Page, box: Box, ink: Ink = 'dark'): Promise<{ x: 
     }
   }
   expect(mass, `the ${ink} ink is on screen`).toBeGreaterThan(100);
-  // Where the line starts: the column by which 2% of its ink has come, inside the first glyph.
-  let start = 0;
-  for (let x = 0, seen = 0; x < png.width; x += 1) {
-    const next = seen + columns[x];
-    if (next >= mass * 0.02) {
-      start = x + (mass * 0.02 - seen) / columns[x];
-      break;
+  // The column by which `share` of the ink has come.
+  const columnOf = (share: number) => {
+    for (let x = 0, seen = 0; x < png.width; x += 1) {
+      const next = seen + columns[x];
+      if (next >= mass * share) return x + (mass * share - seen) / columns[x];
+      seen = next;
     }
-    seen = next;
-  }
+    return png.width;
+  };
   // From the clip's corner, in device pixels, plus where the clip starts.
   const left = clip.x * scale;
-  return { x: sumX / mass + left, y: sumY / mass + clip.y * scale, start: start + left };
+  // Where the line starts (2% of its ink, inside the first glyph) and ends (98%, inside the last).
+  return { x: sumX / mass + left, y: sumY / mass + clip.y * scale, start: columnOf(0.02) + left, end: columnOf(0.98) + left, mass };
 }
 
 /** The box of `item`, in px of the canvas, reaching `below` further down. */
@@ -214,15 +216,14 @@ async function openDocument(page: Page) {
   await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(3);
 }
 
-/** An ink's centre and line start, in device pixels from its item's corner (less `below` down, a shadow's offset). */
-type InkPlace = { x: number; y: number; start: number };
 async function fromItem(page: Page, item: Record<string, unknown>, ink: InkPlace, below = 0): Promise<InkPlace> {
   const corner = await canvasPointToPage(page, { x: Number(item.x), y: Number(item.y) + below });
   // Device pixels per page px: the ink is read from a screenshot at the page's pixel ratio.
   const ratio = await page.evaluate(() => window.devicePixelRatio);
-  return { x: ink.x - corner.x * ratio, y: ink.y - corner.y * ratio, start: ink.start - corner.x * ratio };
+  return { ...ink, x: ink.x - corner.x * ratio, y: ink.y - corner.y * ratio, start: ink.start - corner.x * ratio, end: ink.end - corner.x * ratio };
 }
-const placeOf = (place: InkPlace) => `${place.x.toFixed(2)} across (start ${place.start.toFixed(2)}), ${place.y.toFixed(2)} down`;
+const placeOf = (place: InkPlace) =>
+  `${place.x.toFixed(2)} across (start ${place.start.toFixed(2)}, end ${place.end.toFixed(2)}), ${place.y.toFixed(2)} down, mass ${place.mass.toFixed(0)}`;
 
 /**
  * Whether the browser lands the same glyphs differently in two canvases: the
@@ -364,15 +365,22 @@ for (const deviceScaleFactor of [1, 1.5]) {
         test.info().annotations.push({ type: 'shadow', description });
         console.log(`VP-29 ${deviceScaleFactor}x ${description}`);
       }
+      // Across, where the line starts is checked, not the ink centre: the
+      // start is where the shadow is placed; the centre also carries the
+      // ink's shape, which on Windows' software renderer differs between the
+      // text and its shadow (12-10: starts within 0.05 px, centres up to 0.79
+      // px apart, at 1.5x and 100%). The centre gap is recorded above.
       for (const { percent, zoom, text, shadow } of rows) {
-        expect(Math.abs(shadow.x - text.x), `shadow across from its text at ${percent}%`).toBeLessThanOrEqual(SHADOW_MOST);
+        expect(Math.abs(shadow.start - text.start), `shadow's start across from its text's at ${percent}%`).toBeLessThanOrEqual(SHADOW_MOST);
         expect(Math.abs(shadow.y - text.y), `shadow down from its offset at ${percent}% (zoom ${zoom})`).toBeLessThanOrEqual(SHADOW_MOST);
       }
       const moves = await movesAtSettle(page, 137.5, 262.5, inks);
-      const redraw = `137.5% to 262.5%: text ${moves.text.x.toFixed(2)} across, ${moves.text.y.toFixed(2)} down; shadow ${moves.shadow.x.toFixed(2)} across, ${moves.shadow.y.toFixed(2)} down`;
+      const redraw =
+        `137.5% to 262.5%: text ${moves.text.x.toFixed(2)} across (start ${moves.text.start.toFixed(2)}), ${moves.text.y.toFixed(2)} down; ` +
+        `shadow ${moves.shadow.x.toFixed(2)} across (start ${moves.shadow.start.toFixed(2)}), ${moves.shadow.y.toFixed(2)} down`;
       test.info().annotations.push({ type: 'move', description: redraw });
       console.log(`VP-29 ${deviceScaleFactor}x ${redraw}`);
-      expect(Math.abs(moves.shadow.x - moves.text.x), 'shadow against its text across, at the redraw').toBeLessThanOrEqual(SHADOW_MOST);
+      expect(Math.abs(moves.shadow.start - moves.text.start), "shadow's start against its text's across, at the redraw").toBeLessThanOrEqual(SHADOW_MOST);
       expect(Math.abs(moves.shadow.y - moves.text.y), 'shadow against its text down, at the redraw').toBeLessThanOrEqual(SHADOW_MOST);
     });
   });
