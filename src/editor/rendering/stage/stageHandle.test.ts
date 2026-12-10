@@ -26,6 +26,19 @@ vi.mock(import('../../text/fontOutlines'), async (importOriginal) => ({
   },
 }));
 
+/** The swap of generators' and SVG images' pictures for an export's (B104), watched. */
+const rasters = vi.hoisted(() => ({ calls: [] as number[] }));
+vi.mock(import('./items/exportRasters'), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    withRastersDrawnFor: (container, resolution, extract) => {
+      rasters.calls.push(resolution);
+      return original.withRastersDrawnFor(container, resolution, extract);
+    },
+  };
+});
+
 /** A contour read under way, until `finish` (which `drawnMeanwhile` has the scene draw before the export hears of it). */
 function contourRead() {
   let finish!: (drawnMeanwhile?: object) => void;
@@ -81,7 +94,7 @@ function sceneHandle(renderer = pixiLikeRenderer()) {
   return { handle: createStageHandle({ current: app }, { current: exportContainer }), exportContainer, renderer };
 }
 
-function exportOf(handle: ReturnType<typeof createStageHandle>, { screenText = false } = {}) {
+function exportOf(handle: ReturnType<typeof createStageHandle>, { screenPictures = false } = {}) {
   let settled = false;
   const exporting = handle
     .exportToCanvas({
@@ -91,7 +104,7 @@ function exportOf(handle: ReturnType<typeof createStageHandle>, { screenText = f
       contentHeight: 10,
       pixelRatio: 1,
       afterChange: false,
-      screenText,
+      screenPictures,
     })
     .finally(() => {
       settled = true;
@@ -221,7 +234,7 @@ describe('createStageHandle', () => {
     it('is no render group, the file drawn from the text the screen shows', async () => {
       const { handle, exportContainer, renderer } = sceneHandle();
 
-      expect(await exportOf(handle, { screenText: true }).exporting).toBeInstanceOf(HTMLCanvasElement);
+      expect(await exportOf(handle, { screenPictures: true }).exporting).toBeInstanceOf(HTMLCanvasElement);
 
       expect(renderer.extract.pixels).toHaveBeenCalledTimes(1);
       expect(exportContainer.isRenderGroup).toBe(false);
@@ -241,6 +254,17 @@ describe('createStageHandle', () => {
       expect(exportContainer.isRenderGroup).toBe(false);
     });
 
+    it('draws generators and SVG images again for a file, and takes the screen\'s for a preview (B104)', async () => {
+      const { handle } = sceneHandle();
+      rasters.calls = [];
+
+      await exportOf(handle, { screenPictures: true }).exporting;
+      expect(rasters.calls, 'a preview').toEqual([]);
+
+      await exportOf(handle).exporting;
+      expect(rasters.calls, 'a file').toEqual([1]);
+    });
+
     it('is no render group when the canvas could not be read', async () => {
       const renderer = pixiLikeRenderer();
       renderer.extract.pixels.mockImplementationOnce(({ target }) => {
@@ -249,7 +273,7 @@ describe('createStageHandle', () => {
       });
       const { handle, exportContainer } = sceneHandle(renderer);
 
-      await expect(exportOf(handle, { screenText: true }).exporting).rejects.toThrow('The graphics context was lost.');
+      await expect(exportOf(handle, { screenPictures: true }).exporting).rejects.toThrow('The graphics context was lost.');
 
       expect(exportContainer.isRenderGroup).toBe(false);
     });
@@ -258,7 +282,7 @@ describe('createStageHandle', () => {
       const { handle, exportContainer } = sceneHandle();
       exportContainer.enableRenderGroup();
 
-      await exportOf(handle, { screenText: true }).exporting;
+      await exportOf(handle, { screenPictures: true }).exporting;
 
       expect(exportContainer.isRenderGroup).toBe(true);
     });

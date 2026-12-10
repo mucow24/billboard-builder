@@ -44,9 +44,10 @@ async function capturePreview(handle: StageHandle | null, document: ProjectDocum
     contentHeight: height,
     pixelRatio: previewPixelRatio(document.canvas),
     afterChange: false,
-    // A thumbnail, made at every save to the library: it takes the text as the
-    // screen draws it rather than pay for drawing it again (B3).
-    screenText: true,
+    // A thumbnail, made at every save to the library: it takes the text,
+    // generators and SVG images as the screen draws them rather than pay for
+    // drawing them again (B3, B104).
+    screenPictures: true,
   });
   // A thumbnail is small: encoding it at once costs little.
   const dataUrl = canvas.toDataURL('image/png');
