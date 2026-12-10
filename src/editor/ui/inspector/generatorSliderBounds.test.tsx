@@ -48,6 +48,20 @@ describe('generator slider bounds in the inspector', () => {
     renderGeneratorInspector('bands');
     expectRangeFieldBounds('Band Width Jitter', { min: '0', max: '5', step: '0.01' }, { max: null });
     expectRangeFieldBounds('Skew Intensity', { min: '0', max: '3', step: '0.01' }, { max: null });
+    // Moved as Burst's centre is: three quarters of the 2048 x 2048 default canvas, either way.
+    expectRangeFieldBounds('Offset X', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
+    expectRangeFieldBounds('Offset Y', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
+  });
+
+  it('Perspective Grid', () => {
+    renderGeneratorInspector('perspectiveGrid');
+    expectRangeFieldBounds('Front height', { min: '-1', max: '1', step: '0.01' }, { min: null, max: null });
+    expectRangeFieldBounds('Back height', { min: '-1', max: '1', step: '0.01' }, { min: null, max: null });
+    expectRangeFieldBounds('Depth', { min: '0', max: '1', step: '0.01' });
+    expectRangeFieldBounds('Width', { min: '0', max: '2', step: '0.01' }, { max: null });
+    expectRangeFieldBounds('Offset X', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
+    expectRangeFieldBounds('Offset Y', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
+    expectRangeFieldBounds('Rotation', { min: '-180', max: '180', step: '1' }, { min: null, max: null });
   });
 
   it('Burst Rays', () => {
@@ -85,9 +99,31 @@ describe('generator slider bounds in the inspector', () => {
 
   it('Shapes', () => {
     renderGeneratorInspector('shapes');
-    expectRangeFieldBounds('Count', { min: '1', max: '256', step: '1' }, { max: '1000000' });
+    expectRangeFieldBounds('Count', { min: '1', max: '1024', step: '1' }, { max: '1000000' });
     expectRangeFieldBounds('Min Size', { min: '1', max: '384', step: '1' }, { max: null });
     expectRangeFieldBounds('Max Size', { min: '1', max: '384', step: '1' }, { max: null });
     expectRangeFieldBounds('Rotation', { min: '0', max: '1', step: '0.01' });
+  });
+
+  it('Perspective Grid: the Back height and Rotation sliders catch at 0; their boxes take any value', () => {
+    renderGeneratorInspector('perspectiveGrid');
+    const backHeight = screen.getByRole('slider', { name: 'Back height' });
+    fireEvent.change(backHeight, { target: { value: '0.5' } });
+    expect(screen.getByRole('spinbutton', { name: 'Back height value' })).toHaveValue(0.5);
+    fireEvent.change(backHeight, { target: { value: '0.02' } });
+    expect(screen.getByRole('spinbutton', { name: 'Back height value' })).toHaveValue(0);
+    fireEvent.change(backHeight, { target: { value: '-0.04' } });
+    expect(screen.getByRole('spinbutton', { name: 'Back height value' })).toHaveValue(-0.04);
+
+    const rotation = screen.getByRole('slider', { name: 'Rotation' });
+    fireEvent.change(rotation, { target: { value: '4' } });
+    expect(screen.getByRole('spinbutton', { name: 'Rotation value' })).toHaveValue(0);
+    fireEvent.change(rotation, { target: { value: '6' } });
+    expect(screen.getByRole('spinbutton', { name: 'Rotation value' })).toHaveValue(6);
+
+    const box = screen.getByRole('spinbutton', { name: 'Back height value' });
+    fireEvent.change(box, { target: { value: '0.02' } });
+    fireEvent.blur(box);
+    expect(screen.getByRole('spinbutton', { name: 'Back height value' })).toHaveValue(0.02);
   });
 });

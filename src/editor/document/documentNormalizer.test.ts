@@ -19,6 +19,7 @@ import {
 import type { GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
 import { getAllGenerators } from '../generators';
 import type { BandsGeneratorParams } from '../generators/bandsGenerator';
+import { horizonShare } from '../generators/perspectiveGridGenerator';
 import { rgba } from '../color/colorUtils';
 
 describe('document normalizer', () => {
@@ -1042,10 +1043,12 @@ describe('document normalizer', () => {
         fonts: [],
       });
 
-      // A Perspective Grid's Near Point reads as 0, the default it was drawn with before new layers started at -1 (B85).
+      // A Perspective Grid's Near Point reads as 0, the default it was drawn with before new layers started at -1 (B85),
+      // and its Back height as the one its old default Horizon of 0.62 gave.
+      const legacy: Record<string, number> = { perspectiveNear: 0, perspectiveBackHeight: -0.24 };
       const expected =
-        generatorType === 'perspectiveGrid' && key === 'perspectiveNear'
-          ? { ...layer.generatorParams, perspectiveNear: 0 }
+        generatorType === 'perspectiveGrid' && key in legacy
+          ? { ...layer.generatorParams, [key]: legacy[key] }
           : layer.generatorParams;
       expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual(expected);
     },
@@ -1064,6 +1067,59 @@ describe('document normalizer', () => {
     });
 
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ perspectiveNear: 0 });
+  });
+
+  it.each([
+    { horizon: 0.62, backHeight: -0.24 },
+    { horizon: 0, backHeight: 1 },
+    { horizon: 1, backHeight: -1 },
+    { horizon: 0.5, backHeight: 0 },
+    { horizon: 0.1, backHeight: 0.8 },
+    { horizon: 1.3, backHeight: -1.6 },
+    { horizon: -0.25, backHeight: 1.5 },
+  ])('opens a Perspective Grid saved with a Horizon of $horizon at a Back height of $backHeight', ({ horizon, backHeight }) => {
+    const layer = createGeneratorItem('perspectiveGrid', 1024, 1024);
+    const { perspectiveBackHeight: ignored, ...rest } = layer.generatorParams as Record<string, unknown>;
+    void ignored;
+
+    const normalized = normalizeProjectDocument({
+      version: 2,
+      nodes: [{ ...layer, generatorParams: { ...rest, perspectiveHorizon: horizon } } as unknown as GeneratorCanvasItem],
+      fonts: [],
+    });
+
+    const params = (normalized.nodes[0] as GeneratorCanvasItem).generatorParams as Record<string, unknown>;
+    expect(params.perspectiveBackHeight).toBe(backHeight);
+    expect(params).not.toHaveProperty('perspectiveHorizon');
+  });
+
+  it('keeps the horizon of every Horizon a slider could set, to a billionth of a pixel on a 100,000 px canvas', () => {
+    for (let hundredths = -300; hundredths <= 300; hundredths++) {
+      const horizon = hundredths / 100;
+      const layer = createGeneratorItem('perspectiveGrid', 1024, 1024);
+      const { perspectiveBackHeight: ignored, ...rest } = layer.generatorParams as Record<string, unknown>;
+      void ignored;
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: { ...rest, perspectiveHorizon: horizon } } as unknown as GeneratorCanvasItem],
+        fonts: [],
+      });
+      const params = (normalized.nodes[0] as GeneratorCanvasItem).generatorParams as { perspectiveBackHeight: number };
+      expect(Math.abs(horizonShare(params.perspectiveBackHeight) - horizon) * 100_000).toBeLessThan(1e-9);
+    }
+  });
+
+  it('keeps the Back height of a grid that has one, and the Horizon it no longer reads is dropped', () => {
+    const layer = createGeneratorItem('perspectiveGrid', 1024, 1024);
+    const saved = { ...layer.generatorParams, perspectiveBackHeight: 0.3, perspectiveHorizon: 0.9 };
+
+    const normalized = normalizeProjectDocument({
+      version: 2,
+      nodes: [{ ...layer, generatorParams: saved } as unknown as GeneratorCanvasItem],
+      fonts: [],
+    });
+
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual({ ...layer.generatorParams, perspectiveBackHeight: 0.3 });
   });
 
   it('keeps the locked and hidden state of a group', () => {

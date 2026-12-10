@@ -53,6 +53,8 @@
             "stripeSkew": 0.28,
             "stripeContrast": 0.92,
             "stripeGlow": 0.14,
+            "offsetX": 0,
+            "offsetY": 0,
             "seedOverride": null,
             "stripeCentered": true
           }
@@ -190,13 +192,17 @@
           "generatorParams": {
             "generatorType": "perspectiveGrid",
             "bandColorB": "#30f2ff",
-            "perspectiveHorizon": 0.62,
+            "perspectiveBackHeight": -0.24,
             "perspectiveDepth": 14,
             "perspectiveNear": 0,
             "perspectiveExtent": 0.5,
             "thickness": 2,
             "perspectiveThicknessFalloff": 0.5,
-            "perspectiveRows": 16
+            "perspectiveRows": 16,
+            "perspectiveWidth": 0.84,
+            "offsetX": 0,
+            "offsetY": 0,
+            "rotation": 0
           }
         },
         {

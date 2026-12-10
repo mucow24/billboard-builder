@@ -1,6 +1,7 @@
 import { rgba } from '../color/colorUtils';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
-import type { GeneratorFieldBoundsContext, GeneratorSpec } from './index';
+import type { GeneratorSpec } from './index';
+import { offsetXBounds, offsetYBounds } from './offsetBounds';
 
 export type BurstGeneratorParams = {
   generatorType: 'burst';
@@ -13,19 +14,6 @@ export type BurstGeneratorParams = {
   offsetY: number;
   rotation: number;
 };
-
-/** The burst centre can travel this share of the canvas size either way: the whole canvas plus a margin. */
-const OFFSET_RANGE = 0.75;
-
-function offsetXBounds({ canvasWidth }: GeneratorFieldBoundsContext) {
-  const reach = Math.round(canvasWidth * OFFSET_RANGE);
-  return { min: -reach, max: reach };
-}
-
-function offsetYBounds({ canvasHeight }: GeneratorFieldBoundsContext) {
-  const reach = Math.round(canvasHeight * OFFSET_RANGE);
-  return { min: -reach, max: reach };
-}
 
 export const burstGeneratorSpec: GeneratorSpec<BurstGeneratorParams> = {
   type: 'burst',

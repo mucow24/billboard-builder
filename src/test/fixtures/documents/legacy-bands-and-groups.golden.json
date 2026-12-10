@@ -35,6 +35,8 @@
         "stripeSkew": 0.28,
         "stripeContrast": 0.92,
         "stripeGlow": 0.14,
+        "offsetX": 0,
+        "offsetY": 0,
         "seedOverride": null,
         "stripeCentered": false
       },
