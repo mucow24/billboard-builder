@@ -195,14 +195,15 @@ test.describe('generator layers', () => {
   });
 
   // A new Perspective Grid had its near edge on the horizon (Near Point 0),
-  // so every row fell on one line. It starts at the bottom of the canvas now.
+  // so every row fell on one line. It starts at the bottom of the canvas now
+  // (Near Point is called Front height since).
   test('PI-30 a new Perspective Grid draws a grid, its rows apart, not one line (B85)', async ({ page }) => {
     await openFreshEditor(page);
     await addGenerator(page, 'Perspective Grid');
     await openLayersTab(page);
     await clickLayerRow(page, 'Perspective Grid');
     await openPropertiesTab(page);
-    await expect(page.getByLabel('Near Point value')).toHaveValue('-1');
+    await expect(page.getByLabel('Front height value')).toHaveValue('-1');
 
     // A column a little right of the centre, from top to bottom: each row of
     // the grid crosses it, so its grid-coloured pixels (#30f2ff) come in runs.

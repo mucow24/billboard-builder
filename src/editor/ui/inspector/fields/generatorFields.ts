@@ -93,6 +93,8 @@ function generatorField(
     digits: digitsForStep(field.step),
     integer: field.integer,
     slider: field.type === 'range',
+    sliderDetentValue: field.detent?.value,
+    sliderDetentThreshold: field.detent?.threshold,
     // An optional number that is not set (null) reads 0.
     get: (item) => {
       const value = paramOf(item, field.key);

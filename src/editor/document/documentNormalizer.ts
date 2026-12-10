@@ -354,8 +354,8 @@ function isFiniteNumber(value: unknown): value is number {
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
  *
- * A Perspective Grid's Near Point used to default to 0. A new grid starts at
- * -1 (B85); one saved without a Near Point keeps 0, so it looks the same.
+ * A Perspective Grid's Near Point (now Front height) and Horizon (now Back
+ * height): see `withLegacyPerspectiveGrid`.
  *
  * Any of these held with a value of the wrong type (or, for the Near Point, a
  * number that is not finite) is read as missing, and
@@ -366,12 +366,7 @@ function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): Fil
     if (params.stripeCentered !== undefined) note('generatorParams.stripeCentered', 'wrongType');
     return { ...params, stripeCentered: false };
   }
-  // A new Perspective Grid starts with its near edge at the bottom (-1); a
-  // saved one without a Near Point keeps 0, the default it was drawn with.
-  if (params.generatorType === 'perspectiveGrid' && !isFiniteNumber(params.perspectiveNear)) {
-    if (params.perspectiveNear !== undefined) note('generatorParams.perspectiveNear', 'wrongType');
-    return { ...params, perspectiveNear: 0 };
-  }
+  if (params.generatorType === 'perspectiveGrid') return withLegacyPerspectiveGrid(params, note);
   if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
     if (params.opacity !== undefined) note('generatorParams.opacity', 'wrongType');
     // A CSS colour name is its colour here as anywhere (`normalizeColor`).
@@ -381,6 +376,41 @@ function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): Fil
     return { ...params, scanlineColor: color, opacity: alpha };
   }
   return params;
+}
+
+/** The Horizon a Perspective Grid was drawn with when its file held none. */
+const OLD_DEFAULT_HORIZON = 0.62;
+
+/**
+ * A Perspective Grid as older files hold it:
+ *
+ * Its Near Point (now Front height) used to default to 0. A new grid starts
+ * at -1 (B85); one saved without a Near Point keeps 0, so it looks the same.
+ *
+ * Its horizon used to be `perspectiveHorizon`: 0 the top of the canvas, 1 the
+ * bottom. It is now `perspectiveBackHeight`, the other way up and centred:
+ * -1 the bottom, 0 the middle, 1 the top, so Back height = 1 - 2 x Horizon.
+ * A file without a Back height takes it from its Horizon, or from the
+ * Horizon a grid had when its file held none (0.62, not the new default of
+ * 0). The value is rounded to 12 decimals, so a Horizon of 0.62 opens as a
+ * Back height of -0.24 and not -0.24000000000000002; the horizon moves by
+ * less than a billionth of a pixel either way.
+ *
+ * Either held with a value that is not a finite number is read as missing,
+ * and noted (see `normalizeParamField`).
+ */
+function withLegacyPerspectiveGrid(params: FileGeneratorParams, note: NoteClamped): FileGeneratorParams {
+  let legacy = params;
+  if (!isFiniteNumber(legacy.perspectiveNear)) {
+    if (legacy.perspectiveNear !== undefined) note('generatorParams.perspectiveNear', 'wrongType');
+    legacy = { ...legacy, perspectiveNear: 0 };
+  }
+  if (!isFiniteNumber(legacy.perspectiveBackHeight)) {
+    if (legacy.perspectiveBackHeight !== undefined) note('generatorParams.perspectiveBackHeight', 'wrongType');
+    const horizon = isFiniteNumber(legacy.perspectiveHorizon) ? legacy.perspectiveHorizon : OLD_DEFAULT_HORIZON;
+    legacy = { ...legacy, perspectiveBackHeight: Number((1 - 2 * horizon).toFixed(12)) };
+  }
+  return legacy;
 }
 
 /**

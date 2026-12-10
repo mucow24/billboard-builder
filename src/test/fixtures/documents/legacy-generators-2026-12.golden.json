@@ -34,13 +34,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.62,
+        "perspectiveBackHeight": -0.24,
         "perspectiveDepth": 14,
         "perspectiveNear": -1,
         "perspectiveExtent": 0.5,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -70,13 +74,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.1,
+        "perspectiveBackHeight": 0.8,
         "perspectiveDepth": 14,
         "perspectiveNear": 0,
         "perspectiveExtent": 1,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -106,13 +114,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.35,
+        "perspectiveBackHeight": 0.3,
         "perspectiveDepth": 14,
         "perspectiveNear": 0.4,
         "perspectiveExtent": 0.25,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 0
+        "perspectiveRows": 0,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -142,13 +154,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.9,
+        "perspectiveBackHeight": -0.8,
         "perspectiveDepth": 14,
         "perspectiveNear": -0.5,
         "perspectiveExtent": 0.8,
         "thickness": 2,
         "perspectiveThicknessFalloff": 1.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -178,13 +194,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 1.25,
+        "perspectiveBackHeight": -1.5,
         "perspectiveDepth": 3,
         "perspectiveNear": 1,
         "perspectiveExtent": 0.5,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -214,13 +234,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": -0.3,
+        "perspectiveBackHeight": 1.6,
         "perspectiveDepth": 14,
         "perspectiveNear": -1,
         "perspectiveExtent": 0,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -250,13 +274,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.555,
+        "perspectiveBackHeight": -0.11,
         "perspectiveDepth": 14,
         "perspectiveNear": -0.73,
         "perspectiveExtent": 0.66,
         "thickness": 7.5,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -286,13 +314,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.47,
+        "perspectiveBackHeight": 0.06,
         "perspectiveDepth": 14,
         "perspectiveNear": -1,
         "perspectiveExtent": 0.5,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -322,13 +354,17 @@
       "generatorParams": {
         "generatorType": "perspectiveGrid",
         "bandColorB": "#30f2ff",
-        "perspectiveHorizon": 0.62,
+        "perspectiveBackHeight": -0.24,
         "perspectiveDepth": 14,
         "perspectiveNear": -1,
         "perspectiveExtent": 0.5,
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
-        "perspectiveRows": 16
+        "perspectiveRows": 16,
+        "perspectiveWidth": 0.84,
+        "offsetX": 0,
+        "offsetY": 0,
+        "rotation": 0
       }
     },
     {
@@ -368,6 +404,8 @@
         "stripeSkew": 0.28,
         "stripeContrast": 0.92,
         "stripeGlow": 0.14,
+        "offsetX": 0,
+        "offsetY": 0,
         "seedOverride": null,
         "stripeCentered": true
       }
@@ -409,6 +447,8 @@
         "stripeSkew": 0.28,
         "stripeContrast": 0.92,
         "stripeGlow": 0.14,
+        "offsetX": 0,
+        "offsetY": 0,
         "seedOverride": null,
         "stripeCentered": false
       }
@@ -450,6 +490,8 @@
         "stripeSkew": 2,
         "stripeContrast": 0.92,
         "stripeGlow": 0,
+        "offsetX": 0,
+        "offsetY": 0,
         "seedOverride": null,
         "stripeCentered": true
       }
@@ -491,6 +533,8 @@
         "stripeSkew": 0,
         "stripeContrast": 0.92,
         "stripeGlow": 0.14,
+        "offsetX": 0,
+        "offsetY": 0,
         "seedOverride": null,
         "stripeCentered": true
       }

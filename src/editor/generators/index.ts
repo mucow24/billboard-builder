@@ -60,6 +60,11 @@ export interface GeneratorFieldSpec {
    */
   integer?: boolean;
   /**
+   * A value the slider catches on: dragged to within `threshold` of `value`,
+   * it lands on `value`. The text box takes any value.
+   */
+  detent?: { value: number; threshold: number };
+  /**
    * The range a range field's value is moved into when a document is
    * normalized: when a file opens, and after every edit. Left out, that side
    * is open. These are the bounds files were checked against before a value
