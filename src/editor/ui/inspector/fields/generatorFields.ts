@@ -109,9 +109,11 @@ function generatorField(
       const color = paramOf(item, key);
       return typeof color === 'string' ? color : '';
     };
+    const secondary = getGenerator(generatorType)?.fields.find(({ key }) => key === secondaryKey);
     return {
       ...base,
       widget: 'gradientFill',
+      row: { secondaryLabel: secondary?.label ?? 'Secondary color' },
       get: (item) => colorOf(item, field.key),
       parts: {
         secondaryFill: (item) => colorOf(item, secondaryKey),
