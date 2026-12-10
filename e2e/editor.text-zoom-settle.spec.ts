@@ -214,6 +214,68 @@ async function openDocument(page: Page) {
   await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(3);
 }
 
+/** An ink's centre and line start, in device pixels from its item's corner (less `below` down, a shadow's offset). */
+type InkPlace = { x: number; y: number; start: number };
+async function fromItem(page: Page, item: Record<string, unknown>, ink: InkPlace, below = 0): Promise<InkPlace> {
+  const corner = await canvasPointToPage(page, { x: Number(item.x), y: Number(item.y) + below });
+  // Device pixels per page px: the ink is read from a screenshot at the page's pixel ratio.
+  const ratio = await page.evaluate(() => window.devicePixelRatio);
+  return { x: ink.x - corner.x * ratio, y: ink.y - corner.y * ratio, start: ink.start - corner.x * ratio };
+}
+const placeOf = (place: InkPlace) => `${place.x.toFixed(2)} across (start ${place.start.toFixed(2)}), ${place.y.toFixed(2)} down`;
+
+/**
+ * Whether the browser lands the same glyphs differently in two canvases: the
+ * shadow's text and its fill text, in texels at `resolution`. Draws the
+ * shadowed fixture's text into canvases with 16 and 32 texels of padding, as
+ * Pixi's text and the shadow's pieces differ, and copies the first into a
+ * third 0.4 texel to the right, as the shadow image does. Gives each ink
+ * centre less its padding (the copy's less 16.4).
+ */
+async function glyphsInTwoCanvases(page: Page, fontSize: number, resolution: number): Promise<string> {
+  return page.evaluate(
+    ({ text, family, size, resolution: r }) => {
+      const centre = (canvas: HTMLCanvasElement) => {
+        const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+        let mass = 0;
+        let sumX = 0;
+        let sumY = 0;
+        for (let y = 0; y < height; y += 1)
+          for (let x = 0; x < width; x += 1) {
+            const a = data[(y * width + x) * 4 + 3];
+            mass += a;
+            sumX += a * x;
+            sumY += a * y;
+          }
+        return { x: sumX / mass, y: sumY / mass };
+      };
+      const draw = (padding: number) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(size * r * 12) + padding * 2;
+        canvas.height = Math.ceil(size * r * 2) + padding * 2;
+        const context = canvas.getContext('2d')!;
+        context.font = `normal normal normal ${size * r}px "${family}"`;
+        context.textBaseline = 'alphabetic';
+        context.fillStyle = '#000000';
+        context.fillText(text, padding, padding + size * r * 1.2);
+        return canvas;
+      };
+      const a = draw(16);
+      const b = draw(32);
+      const copy = document.createElement('canvas');
+      copy.width = a.width + 2;
+      copy.height = a.height;
+      copy.getContext('2d')!.drawImage(a, 0.4, 0);
+      const [ca, cb, cc] = [centre(a), centre(b), centre(copy)];
+      return (
+        `two canvases at ${r}: ${(ca.x - 16).toFixed(2)}, ${(cb.x - 32).toFixed(2)} across, ${(ca.y - 16).toFixed(2)}, ${(cb.y - 32).toFixed(2)} down; ` +
+        `copied 0.4 right: ${(cc.x - 16.4).toFixed(2)} across`
+      );
+    },
+    { text: String(SHADOWED.text), family: String(SHADOWED.fontFamily), size: fontSize, resolution },
+  );
+}
+
 /**
  * At most this far down, in device pixels: what the browser's own drawing of
  * the glyphs at two sizes leaves, its rounding of each line's baseline to a
@@ -277,21 +339,39 @@ for (const deviceScaleFactor of [1, 1.5]) {
         text: await inkCentre(page, boxOf(SHADOWED), 'red'),
         shadow: await inkCentre(page, boxOf(SHADOWED, SHADOW_OFFSET), 'blue'),
       });
+      // Every zoom is measured and recorded before any is checked, so that a
+      // run on Windows tells where each ink lands (12-10: across failed there
+      // only).
+      const rows: Array<{ percent: number; zoom: number; text: InkPlace; shadow: InkPlace; plain: InkPlace; canvases: string }> = [];
       for (const percent of [100, 120.3125, 137.5, 262.5]) {
         await typeZoom(page, percent);
         await waitForSettled(page);
         const { zoom } = (await readState(page)).viewport;
         const { text, shadow } = await inks();
-        const offset = SHADOW_OFFSET * zoom * deviceScaleFactor;
-        test.info().annotations.push({
-          type: 'shadow',
-          description: `${percent}%: ${(shadow.x - text.x).toFixed(2)} across, ${(shadow.y - text.y - offset).toFixed(2)} down from its offset`,
-        });
+        const plain = await inkCentre(page, boxOf(CENTRED));
+        const row = {
+          percent,
+          zoom,
+          text: await fromItem(page, SHADOWED, text),
+          shadow: await fromItem(page, SHADOWED, shadow, SHADOW_OFFSET),
+          plain: await fromItem(page, CENTRED, plain),
+          canvases: await glyphsInTwoCanvases(page, Number(SHADOWED.fontSize), zoom * deviceScaleFactor),
+        };
+        rows.push(row);
+        const description =
+          `${percent}%: shadow ${(shadow.x - text.x).toFixed(2)} across, ${(shadow.y - text.y - SHADOW_OFFSET * zoom * deviceScaleFactor).toFixed(2)} down from its offset; ` +
+          `from its item's corner, text ${placeOf(row.text)}, shadow ${placeOf(row.shadow)} (less its offset), plain centred text ${placeOf(row.plain)}; ${row.canvases}`;
+        test.info().annotations.push({ type: 'shadow', description });
+        console.log(`VP-29 ${deviceScaleFactor}x ${description}`);
+      }
+      for (const { percent, zoom, text, shadow } of rows) {
         expect(Math.abs(shadow.x - text.x), `shadow across from its text at ${percent}%`).toBeLessThanOrEqual(SHADOW_MOST);
-        expect(Math.abs(shadow.y - text.y - offset), `shadow down from its offset at ${percent}%`).toBeLessThanOrEqual(SHADOW_MOST);
+        expect(Math.abs(shadow.y - text.y), `shadow down from its offset at ${percent}% (zoom ${zoom})`).toBeLessThanOrEqual(SHADOW_MOST);
       }
       const moves = await movesAtSettle(page, 137.5, 262.5, inks);
-      test.info().annotations.push({ type: 'move', description: `shadow, 137.5% to 262.5%: ${moves.shadow.x.toFixed(2)} across, ${moves.shadow.y.toFixed(2)} down` });
+      const redraw = `137.5% to 262.5%: text ${moves.text.x.toFixed(2)} across, ${moves.text.y.toFixed(2)} down; shadow ${moves.shadow.x.toFixed(2)} across, ${moves.shadow.y.toFixed(2)} down`;
+      test.info().annotations.push({ type: 'move', description: redraw });
+      console.log(`VP-29 ${deviceScaleFactor}x ${redraw}`);
       expect(Math.abs(moves.shadow.x - moves.text.x), 'shadow against its text across, at the redraw').toBeLessThanOrEqual(SHADOW_MOST);
       expect(Math.abs(moves.shadow.y - moves.text.y), 'shadow against its text down, at the redraw').toBeLessThanOrEqual(SHADOW_MOST);
     });
