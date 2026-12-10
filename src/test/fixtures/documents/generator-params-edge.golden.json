@@ -413,6 +413,8 @@
       "generatorParams": {
         "generatorType": "noise",
         "intensity": 0,
+        "noisePixelSize": 1,
+        "noiseColor": false,
         "seedOverride": null
       }
     },

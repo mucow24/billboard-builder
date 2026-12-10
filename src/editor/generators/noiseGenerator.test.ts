@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeContext2D } from '../../test/fakeCanvasContext';
 import { callsNamed, createRecorder, type RecordedCall } from '../../test/recorder';
 import { noiseGeneratorSpec, type NoiseGeneratorParams } from './noiseGenerator';
+import { mulberry32 } from './random';
 
 /**
  * The noise is made on a canvas of its own, which the module creates on its
@@ -55,13 +56,13 @@ describe('noiseGeneratorSpec', () => {
     expect(data[0]).toBe(data[1]);
     expect(data[1]).toBe(data[2]);
     expect(outer.map(([name]) => name)).toEqual([
-      'getTransform',
       'save',
       'globalCompositeOperation',
-      'setTransform',
+      'imageSmoothingEnabled',
       'drawImage',
       'restore',
     ]);
+    expect(outer).toContainEqual(['imageSmoothingEnabled', false]);
     expect(outer).toContainEqual(['globalCompositeOperation', 'overlay']);
   });
 
@@ -93,17 +94,44 @@ describe('noiseGeneratorSpec', () => {
     expect(callsNamed(outer, 'restore')).toHaveLength(1);
   });
 
-  it('makes one grain per physical pixel under a scaled transform, and draws it unscaled', () => {
-    const { outer, inner: noise } = draw({}, 1, 1.25);
+  it('makes one grain per canvas pixel at any scale, drawn up over the canvas unsmoothed (B101)', () => {
+    const atOne = draw({}, 1, 1);
+    const atFour = draw({}, 1, 4);
 
-    const physicalWidth = Math.round(WIDTH * 1.25);
-    const physicalHeight = Math.round(HEIGHT * 1.25);
-    expect(callsNamed(noise, 'createImageData')).toEqual([[physicalWidth, physicalHeight]]);
-    expect(pixels(noise)).toHaveLength(physicalWidth * physicalHeight * 4);
-    const [canvas] = callsNamed(outer, 'drawImage')[0] as [HTMLCanvasElement];
-    expect([canvas.width, canvas.height]).toEqual([physicalWidth, physicalHeight]);
-    const names = outer.map(([name]) => name);
-    expect(names.indexOf('setTransform')).toBeLessThan(names.indexOf('drawImage'));
-    expect(callsNamed(outer, 'setTransform')).toEqual([[1, 0, 0, 1, 0, 0]]);
+    expect(callsNamed(atFour.inner, 'createImageData')).toEqual([[WIDTH, HEIGHT]]);
+    expect(pixels(atFour.inner)).toEqual(pixels(atOne.inner));
+    expect(callsNamed(atFour.outer, 'drawImage').map(([, ...box]) => box)).toEqual([[0, 0, WIDTH, HEIGHT]]);
+    expect(callsNamed(atFour.outer, 'setTransform')).toEqual([]);
+  });
+
+  it('draws the grain an older layer drew at 100%: one random grey per pixel, row by row', () => {
+    const rng = mulberry32(5);
+    const expected = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+    for (let i = 0; i < expected.length; i += 4) {
+      const n = Math.floor(rng() * 255);
+      expected.set([n, n, n, Math.round(255 * 0.05)], i);
+    }
+
+    expect(pixels(draw({}, 5).inner)).toEqual(expected);
+  });
+
+  it('makes one grain per Pixel size square, drawn over the canvas and past its edge', () => {
+    const { outer, inner: noise } = draw({ noisePixelSize: 5 });
+
+    // 16 x 12 in squares of 5: 4 columns and 3 rows, the last ones cut by the edge.
+    expect(callsNamed(noise, 'createImageData')).toEqual([[4, 3]]);
+    expect(callsNamed(outer, 'drawImage').map(([, ...box]) => box)).toEqual([[0, 0, 20, 15]]);
+  });
+
+  it('gives each grain three random channels with Color noise on, and grey without', () => {
+    const grey = pixels(draw({ noiseColor: false }).inner)!;
+    const colored = pixels(draw({ noiseColor: true }).inner)!;
+
+    const isGrey = (data: Uint8ClampedArray, i: number) => data[i] === data[i + 1] && data[i + 1] === data[i + 2];
+    const greyCount = (data: Uint8ClampedArray) => Array.from({ length: data.length / 4 }, (_, k) => isGrey(data, k * 4)).filter(Boolean).length;
+    expect(greyCount(grey)).toBe(WIDTH * HEIGHT);
+    expect(greyCount(colored)).toBeLessThan(WIDTH * HEIGHT / 10);
+    // The first channel starts as the grey's did: the same first random number.
+    expect(colored[0]).toBe(grey[0]);
   });
 });

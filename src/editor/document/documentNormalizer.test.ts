@@ -1008,6 +1008,7 @@ describe('document normalizer', () => {
     ).toEqual([
       'bands.stripeCount',
       'burst.burstRays',
+      'noise.noisePixelSize',
       'perspectiveGrid.perspectiveDepth',
       'perspectiveGrid.perspectiveRows',
       'scanlines.scanlineHeight',

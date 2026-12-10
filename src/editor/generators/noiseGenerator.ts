@@ -4,6 +4,10 @@ import type { GeneratorSpec } from './index';
 export type NoiseGeneratorParams = {
   generatorType: 'noise';
   intensity: number;
+  /** The side of one grain, in canvas pixels. */
+  noisePixelSize: number;
+  /** Each grain a random color rather than a random grey. */
+  noiseColor: boolean;
   seedOverride: number | null;
 };
 
@@ -15,12 +19,16 @@ export const noiseGeneratorSpec: GeneratorSpec<NoiseGeneratorParams> = {
   label: 'Noise',
   fields: [
     { key: 'intensity', label: 'Intensity', tooltip: 'Strength of the grain, from 0 (none) to 1 (strongest).', type: 'range', min: 0, max: 1, step: 0.001, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
+    { key: 'noisePixelSize', label: 'Pixel size', tooltip: 'Size of each grain, in canvas pixels. The grain is the same at every zoom and in every export.', type: 'range', min: 1, max: 32, step: 1, integer: true, textMin: 1, textMax: Infinity, fileMin: 1 },
+    { key: 'noiseColor', label: 'Color noise', tooltip: 'Give each grain a random color instead of a random grey.', type: 'checkbox' },
     { key: 'seedOverride', label: 'Seed Override', tooltip: "Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern.", type: 'optionalNumber', min: 0 },
   ],
   createDefaultParams(): NoiseGeneratorParams {
     return {
       generatorType: 'noise',
       intensity: 0.05,
+      noisePixelSize: 1,
+      noiseColor: false,
       seedOverride: null,
     };
   },
@@ -32,32 +40,34 @@ export const noiseGeneratorSpec: GeneratorSpec<NoiseGeneratorParams> = {
       noiseCanvas = document.createElement('canvas');
       noiseCtx = noiseCanvas.getContext('2d');
     }
-    // Generate noise at the destination's physical pixel size so each output
-    // pixel has its own random sample. Without this, a logical-size noise
-    // canvas drawn into a scaled context produces blocky upscaled noise.
-    const t = ctx.getTransform();
-    const physW = Math.max(1, Math.round(w * t.a));
-    const physH = Math.max(1, Math.round(h * t.d));
-    if (noiseCanvas.width !== physW) noiseCanvas.width = physW;
-    if (noiseCanvas.height !== physH) noiseCanvas.height = physH;
+    // One sample per grain, a grain being a square of canvas pixels, so the
+    // grain is the same at every zoom and in every export (B101), and the
+    // work does not grow with the zoom. It is drawn up over the canvas
+    // unsmoothed, each sample a square. At a grain of 1 pixel and a scale
+    // of 1 this is the noise there always was: the same random numbers, in
+    // the same order, on the same pixels.
+    const size = Math.max(1, Math.round(params.noisePixelSize));
+    const columns = Math.max(1, Math.ceil(w / size));
+    const rows = Math.max(1, Math.ceil(h / size));
+    if (noiseCanvas.width !== columns) noiseCanvas.width = columns;
+    if (noiseCanvas.height !== rows) noiseCanvas.height = rows;
     if (!noiseCtx) return;
 
-    const image = noiseCtx.createImageData(physW, physH);
+    const image = noiseCtx.createImageData(columns, rows);
     const data = image.data;
     const alpha = Math.round(255 * params.intensity);
     for (let i = 0; i < data.length; i += 4) {
       const n = Math.floor(rng() * 255);
       data[i] = n;
-      data[i + 1] = n;
-      data[i + 2] = n;
+      data[i + 1] = params.noiseColor ? Math.floor(rng() * 255) : n;
+      data[i + 2] = params.noiseColor ? Math.floor(rng() * 255) : n;
       data[i + 3] = alpha;
     }
     noiseCtx.putImageData(image, 0, 0);
     ctx.save();
     ctx.globalCompositeOperation = 'overlay';
-    // Bypass the caller's scale transform so noise lands 1:1 in physical pixels.
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(noiseCanvas, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(noiseCanvas, 0, 0, columns * size, rows * size);
     ctx.restore();
   },
 };

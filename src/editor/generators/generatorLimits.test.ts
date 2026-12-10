@@ -14,7 +14,7 @@ const COUNT_FIELDS = [
 ];
 
 /** Whole-number fields that are sizes in pixels, not counts: a huge one draws less, not more. */
-const OTHER_WHOLE_NUMBER_FIELDS = ['scanlines.scanlineHeight', 'scanlines.scanlineSpacing'];
+const OTHER_WHOLE_NUMBER_FIELDS = ['noise.noisePixelSize', 'scanlines.scanlineHeight', 'scanlines.scanlineSpacing'];
 
 describe('generator count fields', () => {
   const wholeNumberFields = getAllGenerators().flatMap((spec) =>
