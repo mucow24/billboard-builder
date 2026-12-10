@@ -5,6 +5,7 @@ import { imagesSettled } from './items/pendingImages';
 import { showTextLayers } from './items/combinedTextPicture';
 import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
+import { withRastersDrawnFor } from './items/exportRasters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
 import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
@@ -106,13 +107,17 @@ export function createStageHandle(
         const restoreTextPictures = showTextLayers();
         try {
           // A canvas of its own, which the caller encodes after the scene is
-          // put back: encoding a large picture takes a while (B88).
-          return leavingNoRenderGroup(exportContainer, () =>
-            extractStraightAlphaCanvas(app.renderer, {
-              target: exportContainer,
-              frame: new Rectangle(x, y, contentWidth, contentHeight),
-              resolution: pixelRatio,
-            }),
+          // put back: encoding a large picture takes a while (B88). Generators
+          // and SVG images drawn for the export's resolution, not the
+          // screen's zoom (B104).
+          return withRastersDrawnFor(exportContainer, pixelRatio, () =>
+            leavingNoRenderGroup(exportContainer, () =>
+              extractStraightAlphaCanvas(app.renderer, {
+                target: exportContainer,
+                frame: new Rectangle(x, y, contentWidth, contentHeight),
+                resolution: pixelRatio,
+              }),
+            ),
           );
         } finally {
           restoreTextPictures();

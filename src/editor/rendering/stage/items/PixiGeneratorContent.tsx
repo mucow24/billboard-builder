@@ -1,5 +1,5 @@
-import { memo, useLayoutEffect, useRef, type RefObject } from 'react';
-import type { CanvasSource } from 'pixi.js';
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import type { CanvasSource, Sprite } from 'pixi.js';
 
 import type { GeneratorCanvasItem } from '../../../document/documentTypes';
 import { getGenerator } from '../../../generators';
@@ -7,6 +7,7 @@ import { requestFrame } from '../drawOnChange';
 import { quantizeGeneratorPixelScale } from './svgRasterScale';
 import { useCanvasTexture } from './useCanvasTexture';
 import { lazyGeneratorAlphaMap, type LazyGeneratorAlphaMap } from './generatorAlphaMap';
+import { useExportRaster } from './exportRasters';
 
 /** A generator's pattern, drawn over the whole canvas from its top left corner. */
 export const PixiGeneratorContent = memo(function PixiGeneratorContent({
@@ -76,9 +77,34 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
     requestFrame();
   }, [texture, item.generatorParams, item.seed, canvasWidth, canvasHeight, pixelScale, alphaMapRef]);
 
+  // An export draws the pattern again at its own resolution (B104), unless
+  // the screen's already is drawn at it.
+  const [sprite, setSprite] = useState<Sprite | null>(null);
+  useExportRaster(sprite, (resolution) => {
+    const spec = getGenerator(item.generatorParams.generatorType);
+    if (!spec || resolution === pixelScale) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(canvasWidth * resolution));
+    canvas.height = Math.max(1, Math.round(canvasHeight * resolution));
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.setTransform(resolution, 0, 0, resolution, 0, 0);
+    spec.draw(context, canvasWidth, canvasHeight, item.generatorParams, item.seed);
+    return canvas;
+  });
+
   if (!texture) return null;
 
   // Keyed by texture: a sprite that outlives its texture would keep the scale
   // it derived from the old one for a frame.
-  return <pixiSprite key={texture.uid} texture={texture} width={canvasWidth} height={canvasHeight} eventMode="none" />;
+  return (
+    <pixiSprite
+      key={texture.uid}
+      ref={setSprite}
+      texture={texture}
+      width={canvasWidth}
+      height={canvasHeight}
+      eventMode="none"
+    />
+  );
 });
