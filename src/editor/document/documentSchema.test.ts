@@ -775,7 +775,10 @@ describe('a generator layer opened from its field list', () => {
   const settingFields = fields.filter(({ field }) => field.type !== 'toggleGroup');
   // A saved setting that is missing or of the wrong type reads as the default
   // it was drawn with, where a new layer's default has changed since (B85).
-  const savedLayerDefaults: Record<string, Record<string, unknown>> = { perspectiveGrid: { perspectiveNear: 0 } };
+  const savedLayerDefaults: Record<string, Record<string, unknown>> = {
+    // A grid saved before Back height existed takes it from the Horizon it was drawn with, by default 0.62.
+    perspectiveGrid: { perspectiveNear: 0, perspectiveBackHeight: -0.24 },
+  };
   const openedDefaults = (type: string, key: string, defaults: Record<string, unknown>) =>
     key in (savedLayerDefaults[type] ?? {}) ? { ...defaults, [key]: savedLayerDefaults[type]![key] } : defaults;
 

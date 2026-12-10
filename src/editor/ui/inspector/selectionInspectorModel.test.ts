@@ -750,7 +750,7 @@ describe('selectionInspectorModel', () => {
     });
     expect(findNumberField('shapes', 'gen_count')).toMatchObject({
       min: 1,
-      max: 256,
+      max: 1024,
       textMin: 1,
       textMax: MAX_GENERATOR_COUNT,
     });
