@@ -48,7 +48,7 @@ export interface GeneratorFieldSpec {
   tooltip?: string;
   /** Limits that depend on the canvas size or on the layer's other settings. */
   getBounds?: (context: GeneratorFieldBoundsContext) => GeneratorFieldBounds;
-  type: 'color' | 'range' | 'optionalNumber' | 'toggleGroup';
+  type: 'color' | 'range' | 'optionalNumber' | 'toggleGroup' | 'choice';
   min?: number;
   max?: number;
   textMin?: number;
@@ -76,6 +76,7 @@ export interface GeneratorFieldSpec {
    */
   fileMin?: number;
   fileMax?: number;
+  /** A toggle group's options, or a choice's: one of them, by key, is the setting. */
   options?: ToggleOption[];
 }
 

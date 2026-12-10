@@ -144,7 +144,7 @@ const GENERATOR_PARAMS: { [K in GeneratorParams['generatorType']]: Extract<Gener
     scanlineSpacing: 3,
   },
   noise: { generatorType: 'noise', intensity: 0.5, seedOverride: 13 },
-  vignette: { generatorType: 'vignette', intensity: 0.5 },
+  vignette: { generatorType: 'vignette', intensity: 0.5, vignetteShape: 'rounded', vignetteSize: 0.2 },
   shapes: {
     generatorType: 'shapes',
     accentColor: '#888888',

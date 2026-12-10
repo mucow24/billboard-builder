@@ -70,6 +70,23 @@ function generatorField(
     };
   }
 
+  if (field.type === 'choice') {
+    const options = field.options ?? [];
+    return {
+      ...base,
+      widget: 'segmented',
+      options: options.map((option) => ({ label: option.label, value: option.key })),
+      buttons: Object.fromEntries(
+        options.map((option) => [option.key, { ariaLabel: option.label, glyph: option.icon ?? option.label }]),
+      ),
+      get: (item) => {
+        const chosen = paramOf(item, field.key);
+        return typeof chosen === 'string' ? chosen : '';
+      },
+      set: (item, chosen) => withParam(item, field.key, chosen),
+    };
+  }
+
   if (field.type === 'color') {
     return {
       ...base,

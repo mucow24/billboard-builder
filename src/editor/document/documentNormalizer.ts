@@ -289,6 +289,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  * - an optional number is a number above 0 or null. A 0 or less is null,
  *   which is noted: 0 is how the inspector shows and writes "none" (B86),
  *   and nothing below it can be typed there;
+ * - a choice (the Vignette's Shape) is the key of one of its options;
  * - an on/off set (Shapes' Shape Types) has every option as true or false. An
  *   option it lacks is off: a Shape Types toggle on two selected Shapes layers
  *   used to write only the option it turned as the whole set, and an option
@@ -324,6 +325,10 @@ function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback
       const moved = Math.max(field.fileMin ?? -Infinity, Math.min(field.fileMax ?? Infinity, rounded));
       if (moved !== rounded) note(`generatorParams.${field.key}`);
       return moved;
+    }
+    case 'choice': {
+      const chosen = typeof value === 'string' && (field.options ?? []).some((option) => option.key === value);
+      return chosen ? value : wrongType();
     }
     case 'toggleGroup': {
       const options = field.options ?? [];

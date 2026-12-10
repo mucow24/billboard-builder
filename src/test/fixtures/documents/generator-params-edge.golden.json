@@ -434,7 +434,9 @@
       "seed": 12,
       "generatorParams": {
         "generatorType": "vignette",
-        "intensity": 0
+        "intensity": 0,
+        "vignetteShape": "circle",
+        "vignetteSize": 0.35
       }
     },
     {
