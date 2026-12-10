@@ -22,7 +22,7 @@ interface CanvasPngSource {
     contentHeight: number;
     pixelRatio: number;
     afterChange: boolean;
-    screenText: boolean;
+    screenPictures: boolean;
   }): Promise<HTMLCanvasElement>;
 }
 
@@ -114,7 +114,7 @@ async function canvasPng(
     contentHeight: document.canvas.height,
     pixelRatio: 1,
     afterChange: retried,
-    screenText: false,
+    screenPictures: false,
   });
   const png = await encodePng(canvas);
   if (stopped?.()) return false;

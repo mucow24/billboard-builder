@@ -9,6 +9,26 @@ import { useCanvasTexture } from './useCanvasTexture';
 import { lazyGeneratorAlphaMap, type LazyGeneratorAlphaMap } from './generatorAlphaMap';
 import { useExportRaster } from './exportRasters';
 
+/**
+ * Draws a generator's pattern into `context` at `scale` canvas pixels per unit:
+ * the screen's at its pixel scale, an export's at its resolution (B104).
+ * Generators draw in logical units (canvas width by height); the transform
+ * lifts that into physical pixels.
+ */
+function drawPattern(
+  context: CanvasRenderingContext2D,
+  spec: NonNullable<ReturnType<typeof getGenerator>>,
+  params: GeneratorCanvasItem['generatorParams'],
+  seed: number,
+  width: number,
+  height: number,
+  scale: number,
+) {
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  context.clearRect(0, 0, width, height);
+  spec.draw(context, width, height, params, seed);
+}
+
 /** A generator's pattern, drawn over the whole canvas from its top left corner. */
 export const PixiGeneratorContent = memo(function PixiGeneratorContent({
   item,
@@ -55,11 +75,7 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
     const spec = getGenerator(item.generatorParams.generatorType);
     const context = ((texture.source as CanvasSource).resource as HTMLCanvasElement).getContext('2d');
     if (!spec || !context) return;
-    // Generators draw in logical units (canvas width by height); the
-    // transform lifts that into physical pixels.
-    context.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
-    context.clearRect(0, 0, canvasWidth, canvasHeight);
-    spec.draw(context, canvasWidth, canvasHeight, item.generatorParams, item.seed);
+    drawPattern(context, spec, item.generatorParams, item.seed, canvasWidth, canvasHeight, pixelScale);
     const mapped = mappedFor.current;
     const samePattern =
       mapped?.params === item.generatorParams &&
@@ -88,8 +104,7 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
     canvas.height = Math.max(1, Math.round(canvasHeight * resolution));
     const context = canvas.getContext('2d');
     if (!context) return null;
-    context.setTransform(resolution, 0, 0, resolution, 0, 0);
-    spec.draw(context, canvasWidth, canvasHeight, item.generatorParams, item.seed);
+    drawPattern(context, spec, item.generatorParams, item.seed, canvasWidth, canvasHeight, resolution);
     return canvas;
   });
 

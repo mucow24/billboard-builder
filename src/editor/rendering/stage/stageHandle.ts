@@ -63,7 +63,7 @@ export function createStageHandle(
       return appRef.current?.getCanvas() ?? null;
     },
 
-    async exportToCanvas({ x, y, contentWidth, contentHeight, pixelRatio, afterChange, screenText }) {
+    async exportToCanvas({ x, y, contentWidth, contentHeight, pixelRatio, afterChange, screenPictures }) {
       // The scene may not have drawn a change made just before (B45), or a
       // font registered just before (B47): wait for it first, then for the
       // images and outlines drawing it asked for. Each wait for the scene has
@@ -107,18 +107,18 @@ export function createStageHandle(
         const restoreTextPictures = showTextLayers();
         try {
           // A canvas of its own, which the caller encodes after the scene is
-          // put back: encoding a large picture takes a while (B88). Generators
-          // and SVG images drawn for the export's resolution, not the
-          // screen's zoom (B104).
-          return withRastersDrawnFor(exportContainer, pixelRatio, () =>
+          // put back: encoding a large picture takes a while (B88).
+          const read = () =>
             leavingNoRenderGroup(exportContainer, () =>
               extractStraightAlphaCanvas(app.renderer, {
                 target: exportContainer,
                 frame: new Rectangle(x, y, contentWidth, contentHeight),
                 resolution: pixelRatio,
               }),
-            ),
-          );
+            );
+          // Generators and SVG images drawn for the export's resolution, not
+          // the screen's zoom (B104); a preview takes the screen's.
+          return screenPictures ? read() : withRastersDrawnFor(exportContainer, pixelRatio, read);
         } finally {
           restoreTextPictures();
           const zoom = restoreViewport();
@@ -126,8 +126,8 @@ export function createStageHandle(
         }
       };
       // And its text drawn at the file's resolution, not the screen's (B3),
-      // then put back.
-      if (screenText) return extract();
+      // then put back; a preview takes the screen's.
+      if (screenPictures) return extract();
       return withTextDrawnAt(app.renderer, exportContainer, app.ticker, exportTextResolutionFor(pixelRatio), extract);
     },
   };

@@ -11,6 +11,8 @@
  * the one it shows already is that, shows it in place of its own, and gets
  * its own back afterwards; the export's pictures are then freed. All of it is
  * synchronous, inside the extract: nothing is drawn to the screen in between.
+ * The library's preview thumbnail takes the screen's pictures as they are
+ * (`screenPictures`), as it does for text.
  */
 import { useLayoutEffect, useRef } from 'react';
 import type { Container, Sprite, Texture } from 'pixi.js';
