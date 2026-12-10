@@ -1,15 +1,16 @@
-import { renderHook } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApplicationRef } from '@pixi/react';
 import type { Application } from 'pixi.js';
 
 import { stageFramesOf, type StageFrames } from './drawOnChange';
-import { whenTextsDrawn } from './items/exportTextResolution';
+import { textsDrawnAsAsked, whenTextsDrawn } from './items/exportTextResolution';
 import { freeIdleInPools } from './pooledTextures';
 import { useTextTexturesFreedAfterRedraw } from './textTexturesAfterRedraw';
 
 vi.mock(import('./drawOnChange'), () => ({ stageFramesOf: vi.fn() }));
-vi.mock(import('./items/exportTextResolution'), () => ({ whenTextsDrawn: vi.fn() }));
+vi.mock(import('./items/exportTextResolution'), () => ({ whenTextsDrawn: vi.fn(), textsDrawnAsAsked: vi.fn(() => false) }));
 vi.mock(import('./pooledTextures'), () => ({ freeIdleInPools: vi.fn() }));
 
 /** An application whose ticker runs its listeners when `tick` is called, and whose stage has drawn `drawn` frames. */
@@ -39,6 +40,7 @@ const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.mocked(textsDrawnAsAsked).mockReturnValue(false);
 });
 
 describe('useTextTexturesFreedAfterRedraw (B91)', () => {
@@ -87,9 +89,9 @@ describe('useTextTexturesFreedAfterRedraw (B91)', () => {
     unmount();
   });
 
-  it('leaves the pools alone when the text is not drawn in time', async () => {
+  it('leaves the pools alone while the text is not drawn', async () => {
     const stage = fakeApp();
-    vi.mocked(whenTextsDrawn).mockRejectedValue(new Error('timeout'));
+    vi.mocked(whenTextsDrawn).mockRejectedValueOnce(new Error('timeout')).mockReturnValue(new Promise<void>(() => {}));
 
     const { unmount } = renderHook(() => useTextTexturesFreedAfterRedraw(stage.appRef, true, 'a'));
     await flush();
@@ -108,5 +110,42 @@ describe('useTextTexturesFreedAfterRedraw (B91)', () => {
     expect(stage.listeners.size).toBe(1);
     unmount();
     expect(stage.listeners.size).toBe(0);
+  });
+
+  // B105: the screen's frame for the new resolution can come between the
+  // commit that drew the text and the moment a passive effect looks (React
+  // runs those later, and a busy machine lets the frame in first). Waiting
+  // for a frame after that one waited for good: the stage draws only on a
+  // change, so the pools were not freed until the next one.
+  it('frees after the frame of the commit that drew the text, even when that frame comes before its effects run', async () => {
+    const stage = fakeApp();
+    vi.mocked(textsDrawnAsAsked).mockReturnValue(true);
+    vi.mocked(whenTextsDrawn).mockResolvedValue();
+    // A child's passive effect runs before its parent's: it stands for the frame drawn in between.
+    function FrameBeforeEffects() {
+      useEffect(() => stage.tick(true), []);
+      return null;
+    }
+    function Scene() {
+      useTextTexturesFreedAfterRedraw(stage.appRef, true, '3@1.5');
+      return <FrameBeforeEffects />;
+    }
+    const { unmount } = render(<Scene />);
+    await flush();
+    expect(freeIdleInPools).toHaveBeenCalledOnce();
+    expect(stage.listeners.size).toBe(0);
+    unmount();
+  });
+
+  it('waits again when the text is not drawn in time, and frees once it is', async () => {
+    const stage = fakeApp();
+    vi.mocked(whenTextsDrawn).mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce();
+
+    const { unmount } = renderHook(() => useTextTexturesFreedAfterRedraw(stage.appRef, true, 'a'));
+    await flush();
+    expect(whenTextsDrawn).toHaveBeenCalledTimes(2);
+    stage.tick(true);
+    expect(freeIdleInPools).toHaveBeenCalledOnce();
+    unmount();
   });
 });

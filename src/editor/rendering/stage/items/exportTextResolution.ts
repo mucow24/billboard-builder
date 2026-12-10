@@ -76,6 +76,11 @@ export class TextRedrawTimeout extends Error {
   }
 }
 
+/** Whether every text shown is drawn at the resolution it is asked for now (the export's, or each its screen's). */
+export function textsDrawnAsAsked(): boolean {
+  return [...shown.values()].every(({ drawn, screen }) => drawn === (exportResolution ?? screen));
+}
+
 /**
  * Resolves once every text shown is drawn at the resolution it is asked for
  * now (the one `setExportTextResolution` set, or each its screen's); rejects with
@@ -83,13 +88,12 @@ export class TextRedrawTimeout extends Error {
  */
 export function whenTextsDrawn(deadlineMs = TEXT_REDRAW_DEADLINE_MS): Promise<void> {
   return new Promise((resolve, reject) => {
-    const done = () => [...shown.values()].every(({ drawn, screen }) => drawn === (exportResolution ?? screen));
     const finish = () => {
       clearTimeout(timer);
       waiting.delete(check);
     };
     const check = () => {
-      if (!done()) return;
+      if (!textsDrawnAsAsked()) return;
       finish();
       resolve();
     };
