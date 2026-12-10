@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  computeGradientEndpoints,
-  computeGradientTextureMatrix,
-  mirrorGradientAngleHorizontally,
-} from './gradientGeometry';
+import { computeGradientEndpoints } from '../color/gradientLine';
+import { computeGradientTextureMatrix, mirrorGradientAngleHorizontally } from './gradientGeometry';
 
 describe('computeGradientEndpoints', () => {
   it('returns null when the gradient is disabled', () => {

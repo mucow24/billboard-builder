@@ -1,12 +1,9 @@
 /**
  * Gradient geometry for the PixiJS renderer and the SVG exporter. The
  * gradient line itself (`computeGradientEndpoints`) lives in `color`, where the
- * generators can draw with it too; it is re-exported here for the callers
- * that take the rest of their gradient geometry from this module.
+ * generators can draw with it too.
  */
 import type { GradientEndpoints } from '../color/gradientLine';
-
-export { computeGradientEndpoints, type GradientEndpoints } from '../color/gradientLine';
 
 /** A 2D affine matrix, in the field layout of a PixiJS `Matrix`. */
 export interface GradientTextureMatrix {

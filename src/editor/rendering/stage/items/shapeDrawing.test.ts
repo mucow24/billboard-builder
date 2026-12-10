@@ -1,7 +1,8 @@
 import { FillGradient, Graphics, Texture } from 'pixi.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
+import { computeGradientEndpoints } from '../../../color/gradientLine';
+import { computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
 import type { ShapeDrawing } from '../../../geometry/shapeDrawing';
 import { callsNamed, createRecorder } from '../../../../test/recorder';
 import { drawShape } from './shapeDrawing';

@@ -1,7 +1,7 @@
 import { WEB_SAFE_FONTS } from '../../document/documentDefaults';
 import { getItemDisplayKind, isLineItem } from '../../document/polygonVertices';
 import { parseRichText } from '../../document/richText';
-import { getGenerator, getGeneratorParam } from '../../generators';
+import { getGenerator, getGeneratorParam, gradientOwnerOf } from '../../generators';
 import type {
   CanvasItem,
   DocumentFontReference,
@@ -179,11 +179,11 @@ export function getLayerPreviewStyle(item: CanvasItem): Record<string, string> {
   if (item.kind === 'generator') {
     const spec = getGenerator(item.generatorParams.generatorType);
     // A gradient's second color (Scanlines') counts only while its gradient is on.
-    const gradientOn = (key: string) => {
-      const owner = spec?.fields.find((f) => f.key === key);
-      return owner?.gradient ? getGeneratorParam(item.generatorParams, owner.gradient.enabledKey) === true : true;
+    const shown = (key: string) => {
+      const owner = spec && gradientOwnerOf(spec.fields, key);
+      return !owner?.gradient || getGeneratorParam(item.generatorParams, owner.gradient.enabledKey) === true;
     };
-    const colorFields = spec?.fields.filter((f) => f.type === 'color' && (!f.shownIn || gradientOn(f.shownIn))) ?? [];
+    const colorFields = spec?.fields.filter((f) => f.type === 'color' && shown(f.key)) ?? [];
     const colorAt = (index: number) => {
       const color = colorFields[index] && getGeneratorParam(item.generatorParams, colorFields[index].key);
       return typeof color === 'string' ? color : null;

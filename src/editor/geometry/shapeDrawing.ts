@@ -5,7 +5,7 @@ import type {
   RectangleCanvasItem,
 } from '../document/documentTypes';
 import { isPartialArc } from '../document/ellipseArc';
-import { computeGradientEndpoints, type GradientEndpoints } from './gradientGeometry';
+import { computeGradientEndpoints, type GradientEndpoints } from '../color/gradientLine';
 import { computeNgonPoints } from './ngonGeometry';
 import { buildPolygonPathSegments, type PolygonPathSegment } from './polygonGeometry';
 

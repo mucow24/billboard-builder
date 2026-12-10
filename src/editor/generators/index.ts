@@ -80,11 +80,10 @@ export interface GeneratorFieldSpec {
    * For a color: it is the first color of a gradient, shown with the fill's
    * gradient widget (color, swap, second color, gradient on or off). The
    * second color and the switch are fields of their own, under these keys,
-   * each with `shownIn` naming this field.
+   * shown inside this field's widget, not on rows of their own
+   * (`gradientOwnerOf`).
    */
   gradient?: { secondaryKey: string; enabledKey: string };
-  /** Shown inside the widget of the field with this key, not on a row of its own. */
-  shownIn?: string;
   /** Greyed out unless the on/off setting with this key is on. */
   enabledBy?: string;
   /** A toggle group's options, or a choice's: one of them, by key, is the setting. */
@@ -115,6 +114,11 @@ const generators: { readonly [P in GeneratorParams as P['generatorType']]: Gener
 
 export function isGeneratorType(type: string): type is GeneratorType {
   return Object.hasOwn(generators, type);
+}
+
+/** The color field whose gradient widget shows the field under `key` (its second color or switch), if any. */
+export function gradientOwnerOf(fields: readonly GeneratorFieldSpec[], key: string): GeneratorFieldSpec | undefined {
+  return fields.find(({ gradient }) => gradient && (gradient.secondaryKey === key || gradient.enabledKey === key));
 }
 
 export function getGenerator(type: string): GeneratorSpec | undefined {

@@ -2,7 +2,8 @@ import { CanvasTextMetrics, Color, FillGradient, Matrix, TextStyle } from 'pixi.
 import type { Texture, TextStyleOptions } from 'pixi.js';
 
 import type { GradientFillItem } from '../../../document/documentTypes';
-import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
+import { computeGradientEndpoints } from '../../../color/gradientLine';
+import { computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { Point } from '../../../geometry/transform2d';
 import { GRADIENT_TEXTURE_SIZE, gradientOptions } from './useGradientStrip';
