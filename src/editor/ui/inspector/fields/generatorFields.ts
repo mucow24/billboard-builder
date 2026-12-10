@@ -24,10 +24,15 @@ function digitsForStep(step: number | undefined): number {
 const paramOf = (item: CanvasItem, key: string) =>
   item.kind === 'generator' ? getGeneratorParam(item.generatorParams, key) : undefined;
 
+/** The item with generator settings replaced; no change for an item that is not a generator. */
+function withParams(item: CanvasItem, values: Readonly<Record<string, unknown>>): Partial<CanvasItem> {
+  if (item.kind !== 'generator') return {};
+  return { generatorParams: { ...item.generatorParams, ...values } } as Partial<CanvasItem>;
+}
+
 /** The item with one generator setting replaced; no change for an item that is not a generator. */
 function withParam(item: CanvasItem, key: string, value: unknown): Partial<CanvasItem> {
-  if (item.kind !== 'generator') return {};
-  return { generatorParams: { ...item.generatorParams, [key]: value } } as Partial<CanvasItem>;
+  return withParams(item, { [key]: value });
 }
 
 /** Whether the option is on in a toggle group's set; a set that is missing has every option off. */
@@ -48,11 +53,13 @@ function generatorField(
   field: GeneratorFieldSpec,
   bounds: GeneratorFieldBounds,
 ): Field {
+  const { enabledBy } = field;
   const base = {
     key: `gen_${field.key}`,
     label: field.label,
     tooltip: field.tooltip,
     scope: generatorType,
+    ...(enabledBy && { disabled: (items: readonly CanvasItem[]) => items.every((item) => paramOf(item, enabledBy) !== true) }),
   };
 
   if (field.type === 'toggleGroup') {
@@ -84,6 +91,44 @@ function generatorField(
         return typeof chosen === 'string' ? chosen : '';
       },
       set: (item, chosen) => withParam(item, field.key, chosen),
+    };
+  }
+
+  if (field.type === 'checkbox') {
+    return {
+      ...base,
+      widget: 'checkbox',
+      get: (item) => paramOf(item, field.key) === true,
+      set: (item, on) => withParam(item, field.key, on),
+    };
+  }
+
+  if (field.type === 'color' && field.gradient) {
+    const { secondaryKey, enabledKey } = field.gradient;
+    const colorOf = (item: CanvasItem, key: string) => {
+      const color = paramOf(item, key);
+      return typeof color === 'string' ? color : '';
+    };
+    return {
+      ...base,
+      widget: 'gradientFill',
+      get: (item) => colorOf(item, field.key),
+      parts: {
+        secondaryFill: (item) => colorOf(item, secondaryKey),
+        gradientEnabled: (item) => paramOf(item, enabledKey) === true,
+      },
+      apply: (item, action) => {
+        switch (action.kind) {
+          case 'primaryColor':
+            return withParam(item, field.key, action.value);
+          case 'secondaryColor':
+            return withParam(item, secondaryKey, action.value);
+          case 'swap':
+            return withParams(item, { [field.key]: colorOf(item, secondaryKey), [secondaryKey]: colorOf(item, field.key) });
+          case 'toggleGradient':
+            return withParam(item, enabledKey, action.value);
+        }
+      },
     };
   }
 
@@ -141,7 +186,7 @@ export function generatorSections(
     canvasHeight: canvasSize.height,
     params: item.generatorParams,
   };
-  const fields = spec.fields.map((field) =>
+  const fields = spec.fields.filter((field) => !field.shownIn).map((field) =>
     generatorField(item.generatorParams.generatorType, field, field.getBounds?.(boundsContext) ?? {}),
   );
   return [openSection('generator', spec.label, fields), OPACITY_SECTION, BLUR_SECTION];

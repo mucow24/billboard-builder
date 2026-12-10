@@ -341,6 +341,10 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#000000",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
         "opacity": 1,
         "scanlineHeight": 3,
         "scanlineSpacing": 2
@@ -373,6 +377,10 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#000000",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
         "opacity": 0,
         "scanlineHeight": 1,
         "scanlineSpacing": 0

@@ -25,9 +25,13 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#000000",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
+        "opacity": 0.09019607843137255,
         "scanlineHeight": 1,
-        "scanlineSpacing": 4,
-        "opacity": 0.09019607843137255
+        "scanlineSpacing": 4
       },
       "lockAspectRatio": false,
       "shadow": {
@@ -57,9 +61,13 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#aabbcc",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
+        "opacity": 1,
         "scanlineHeight": 2,
-        "scanlineSpacing": 2,
-        "opacity": 1
+        "scanlineSpacing": 2
       },
       "lockAspectRatio": false,
       "shadow": {
@@ -89,9 +97,13 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#123456",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
+        "opacity": 1,
         "scanlineHeight": 3,
-        "scanlineSpacing": 3,
-        "opacity": 1
+        "scanlineSpacing": 3
       },
       "lockAspectRatio": false,
       "shadow": {
@@ -121,9 +133,13 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#ffffff",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
+        "opacity": 1,
         "scanlineHeight": 4,
-        "scanlineSpacing": 4,
-        "opacity": 1
+        "scanlineSpacing": 4
       },
       "lockAspectRatio": false,
       "shadow": {
@@ -153,6 +169,10 @@
       "generatorParams": {
         "generatorType": "scanlines",
         "scanlineColor": "#11223380",
+        "scanlineSecondaryColor": "#30f2ff",
+        "scanlineGradient": false,
+        "scanlineGradientAngle": 0,
+        "scanlineGradientPerLine": false,
         "opacity": 0.4,
         "scanlineHeight": 2,
         "scanlineSpacing": 3

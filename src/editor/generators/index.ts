@@ -48,7 +48,7 @@ export interface GeneratorFieldSpec {
   tooltip?: string;
   /** Limits that depend on the canvas size or on the layer's other settings. */
   getBounds?: (context: GeneratorFieldBoundsContext) => GeneratorFieldBounds;
-  type: 'color' | 'range' | 'optionalNumber' | 'toggleGroup' | 'choice';
+  type: 'color' | 'range' | 'optionalNumber' | 'toggleGroup' | 'choice' | 'checkbox';
   min?: number;
   max?: number;
   textMin?: number;
@@ -76,6 +76,17 @@ export interface GeneratorFieldSpec {
    */
   fileMin?: number;
   fileMax?: number;
+  /**
+   * For a color: it is the first color of a gradient, shown with the fill's
+   * gradient widget (color, swap, second color, gradient on or off). The
+   * second color and the switch are fields of their own, under these keys,
+   * each with `shownIn` naming this field.
+   */
+  gradient?: { secondaryKey: string; enabledKey: string };
+  /** Shown inside the widget of the field with this key, not on a row of its own. */
+  shownIn?: string;
+  /** Greyed out unless the on/off setting with this key is on. */
+  enabledBy?: string;
   /** A toggle group's options, or a choice's: one of them, by key, is the setting. */
   options?: ToggleOption[];
 }

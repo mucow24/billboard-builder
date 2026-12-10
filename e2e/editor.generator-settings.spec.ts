@@ -8,8 +8,8 @@ import { exportPngPixels, saveAndReadProject } from './support/files';
 
 // Settings the generators gained in 2026-12: Shapes' Count up to 1024 on its
 // slider, the Diagonal Bands moved up and down, the Perspective Grid's
-// Front and Back height, Width, offsets and Rotation, and the Vignette's
-// Shape and Size. Each is set in the
+// Front and Back height, Width, offsets and Rotation, the Vignette's Shape
+// and Size, and the Scanlines' gradient. Each is set in the
 // Properties panel and read back from the exported PNG.
 
 /** Adds a generator and opens its settings in the Properties panel. */
@@ -157,4 +157,36 @@ test.describe('generator settings', () => {
     const nodes = saved.nodes as Array<{ generatorParams?: { vignetteShape?: string } }>;
     expect(nodes.map((node) => node.generatorParams?.vignetteShape)).toContain('rounded');
   });
+
+  test('PI-46 Scanlines take the fill gradient, across the canvas or across each line', async ({ page }) => {
+    await addAndOpen(page, 'Scanlines');
+    // Lines 20 px high with no gap, so every row of the canvas is a line.
+    await typeSetting(page, 'Height', '20');
+    await typeSetting(page, 'Spacing', '0');
+    await expect(page.getByLabel('Gradient per line')).toBeDisabled();
+    // The default colors: black, and #30f2ff as the second.
+    await page.getByRole('button', { name: 'Toggle gradient' }).click();
+    await expect(page.getByLabel('Gradient per line')).toBeEnabled();
+    const { width, height } = await canvasSize(page);
+    const x = Math.floor(width / 2);
+    // How far each point is from black toward #30f2ff (green 242).
+    const towardSecond = async (ys: number[]) => (await exportPngPixels(page, ys.map((y) => ({ x, y })))).map((p) => p.g / 242);
+
+    // Across the canvas: black at the top, the second color at the bottom.
+    const [top, middle, bottom] = await towardSecond([1, height / 2, height - 2]);
+    expect(top).toBeLessThan(0.05);
+    expect(middle).toBeCloseTo(0.5, 1);
+    expect(bottom).toBeGreaterThan(0.95);
+
+    // Across each line: black at the top of every line, the second color at its bottom, high or low on the canvas.
+    await page.getByLabel('Gradient per line').check();
+    const lineTop = 20 * Math.floor(height / 40);
+    const [firstTop, firstBottom, midTop, midBottom, lastTop] = await towardSecond([0, 19, lineTop, lineTop + 19, 20 * Math.floor((height - 20) / 20)]);
+    expect(firstTop).toBeLessThan(0.1);
+    expect(firstBottom).toBeGreaterThan(0.9);
+    expect(midTop).toBeLessThan(0.1);
+    expect(midBottom).toBeGreaterThan(0.9);
+    expect(lastTop).toBeLessThan(0.1);
+  });
 });
+

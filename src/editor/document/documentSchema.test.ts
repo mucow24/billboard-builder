@@ -792,10 +792,12 @@ describe('a generator layer opened from its field list', () => {
 
   it.each(settingFields)(
     'opens a $type layer whose $key is not of its type with its default, and says so',
-    ({ type, key, defaults }) => {
+    ({ type, key, defaults, field }) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // An on/off setting takes true; any other is of the wrong type with it.
+      const wrong = field.type === 'checkbox' ? 'true' : true;
 
-      expect(openedSettings(savedSettings(type, { [key]: true }))).toEqual(openedDefaults(type, key, defaults));
+      expect(openedSettings(savedSettings(type, { [key]: wrong }))).toEqual(openedDefaults(type, key, defaults));
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0]?.[0]).toMatch(
         new RegExp(`^Opened with 1 setting of the wrong type, each read as missing: generator ".+" generatorParams\\.${key}\\.$`),
