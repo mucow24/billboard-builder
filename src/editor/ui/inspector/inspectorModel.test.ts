@@ -45,6 +45,18 @@ describe('inspectorModel', () => {
     expect(getLayerPreviewStyle(polygon)).toMatchObject({ background: '#00ff00' });
   });
 
+  it("shows a Scanlines layer's second color in its chip only while its gradient is on", () => {
+    const scanlines = createGeneratorItem('scanlines', 1024, 768);
+    expect(getLayerPreviewStyle(scanlines)).toEqual({
+      background: 'rgba(12, 19, 32, 0.92)',
+      borderColor: '#000000',
+      color: '#000000',
+    });
+
+    const withGradient = { ...scanlines, generatorParams: { ...scanlines.generatorParams, scanlineGradient: true } };
+    expect(getLayerPreviewStyle(withGradient)).toMatchObject({ background: '#30f2ff', color: '#000000' });
+  });
+
   it('deduplicates system, session, and document fonts by family and kind, then sorts by family', () => {
     const options = buildFontOptions(
       [

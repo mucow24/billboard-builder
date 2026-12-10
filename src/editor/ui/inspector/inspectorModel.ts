@@ -178,7 +178,12 @@ export function getLayerPreviewStyle(item: CanvasItem): Record<string, string> {
   }
   if (item.kind === 'generator') {
     const spec = getGenerator(item.generatorParams.generatorType);
-    const colorFields = spec?.fields.filter((f) => f.type === 'color') ?? [];
+    // A gradient's second color (Scanlines') counts only while its gradient is on.
+    const gradientOn = (key: string) => {
+      const owner = spec?.fields.find((f) => f.key === key);
+      return owner?.gradient ? getGeneratorParam(item.generatorParams, owner.gradient.enabledKey) === true : true;
+    };
+    const colorFields = spec?.fields.filter((f) => f.type === 'color' && (!f.shownIn || gradientOn(f.shownIn))) ?? [];
     const colorAt = (index: number) => {
       const color = colorFields[index] && getGeneratorParam(item.generatorParams, colorFields[index].key);
       return typeof color === 'string' ? color : null;

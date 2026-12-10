@@ -129,7 +129,14 @@ interface CompoundField<TWidget extends string, TAction> extends FieldBase {
   apply: (item: CanvasItem, action: TAction) => Partial<CanvasItem>;
 }
 
-export type GradientFillField = CompoundField<'gradientFill', GradientFillAction>;
+export interface GradientFillField extends CompoundField<'gradientFill', GradientFillAction> {
+  /**
+   * A row of its own, labelled with `label`, its second color named
+   * `secondaryLabel` (a generator's gradient color). Without it the widget sits
+   * under its section's title, its colors named Fill and Secondary fill.
+   */
+  row?: { secondaryLabel: string };
+}
 
 export type DimensionsField = CompoundField<'dimensions', DimensionAction>;
 

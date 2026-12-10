@@ -17,7 +17,7 @@ Each directory of `src/editor` is a layer. Which may import which is one table, 
 | `color` | Colour parsing, CSS colour names, colour matrices, shadow paint | nothing |
 | `generators` | The nine pattern generators, each with its own parameter types and limits | `color` |
 | `document` | Document types, schema, normalizer, defaults, the scene graph, rich text tags | `color`, `generators` |
-| `geometry` | Pure geometry: render boxes, transforms, handles, snapping, shape drawing data | `document` |
+| `geometry` | Pure geometry: render boxes, transforms, handles, snapping, shape drawing data | `color`, `document` |
 | `core` | Editor state, actions, the reducer, selectors, selection commands, tool hotkeys | `document` |
 | `state` | The editor store, history commands, image load status | `document`, `core` |
 | `fonts` | The font registry and loader, the font list, the emoji fallback, Google Fonts | `document` |

@@ -168,6 +168,10 @@ describe('document defaults', () => {
     expect(scanlines.generatorParams).toEqual({
       generatorType: 'scanlines',
       scanlineColor: '#000000',
+      scanlineSecondaryColor: '#30f2ff',
+      scanlineGradient: false,
+      scanlineGradientAngle: 0,
+      scanlineGradientPerLine: false,
       opacity: 1,
       scanlineHeight: 5,
       scanlineSpacing: 5,

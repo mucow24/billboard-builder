@@ -188,10 +188,12 @@ export function FieldRenderer({
           onToggle={(key, value) => commit({ widget: 'toggles', action: { key, value } })}
         />
       );
-    case 'gradientFill':
-      return (
+    case 'gradientFill': {
+      const widget = (
         <GradientFillWidget
           disabled={disabled}
+          primaryLabel={field.row ? field.label : undefined}
+          secondaryLabel={field.row?.secondaryLabel}
           gradientEnabled={Boolean(parts.gradientEnabled?.firstValue)}
           gradientMixed={parts.gradientEnabled?.isMixed ?? false}
           primaryColor={String(state.firstValue ?? '#000000')}
@@ -201,6 +203,15 @@ export function FieldRenderer({
           onCommit={(action) => commit({ widget: 'gradientFill', action })}
         />
       );
+      // A generator's gradient color is a row of its own, labelled as its others are.
+      return field.row ? (
+        <FieldShell label={field.label} tooltip={field.tooltip}>
+          {widget}
+        </FieldShell>
+      ) : (
+        widget
+      );
+    }
     case 'dimensions': {
       // Every image of the selection returns to its original size, and the
       // other items are left as they are (`resetOriginal`): offered where any is one (B60).

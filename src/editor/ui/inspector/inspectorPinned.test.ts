@@ -157,6 +157,13 @@ const CUSTOM_SAMPLES: Record<string, unknown[]> = {
   align: ['left', 'right'],
   verticalAlign: ['top', 'bottom'],
   gen_vignetteShape: ['edges', 'rounded', 'circle'],
+  gen_scanlineColor: [
+    { kind: 'primaryColor', value: '#123456' },
+    { kind: 'secondaryColor', value: '#654321' },
+    { kind: 'swap' },
+    { kind: 'toggleGradient', value: true },
+    { kind: 'toggleGradient', value: false },
+  ],
   mirror: [true],
   mirrorHorizontal: [true, false],
   resetCrop: [true],
