@@ -7,7 +7,7 @@
  */
 import type { TextCanvasItem } from '../document/documentTypes';
 import type { RichTextPaint } from '../document/richText';
-import { computeGradientEndpoints } from '../geometry/gradientGeometry';
+import { computeGradientEndpoints } from '../color/gradientLine';
 import type { TextDecorationBox } from './textDecoration';
 
 /**

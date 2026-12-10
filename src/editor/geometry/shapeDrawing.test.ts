@@ -7,7 +7,7 @@ import {
   createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
-import { computeGradientEndpoints } from './gradientGeometry';
+import { computeGradientEndpoints } from '../color/gradientLine';
 import { buildShapeDrawing, type ShapeItem } from './shapeDrawing';
 
 const box = { x: 100, y: 50, width: 80, height: 40 };

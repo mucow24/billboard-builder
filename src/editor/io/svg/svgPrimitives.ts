@@ -20,10 +20,7 @@ import {
 import { visibleShadowOf } from '../../color/shadowPaint';
 import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
 import { getImageNodePresentation } from '../../geometry/imagePresentation';
-import {
-  computeGradientEndpoints,
-  type GradientEndpoints,
-} from '../../geometry/gradientGeometry';
+import { computeGradientEndpoints, type GradientEndpoints } from '../../color/gradientLine';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { escapeXml, fmt } from './svgEscape';
 import type { SvgIds } from './svgExportTypes';

@@ -2,6 +2,7 @@ import type { CanvasItem, GeneratorCanvasItem } from '../../../document/document
 import {
   getGenerator,
   getGeneratorParam,
+  gradientOwnerOf,
   type GeneratorFieldBounds,
   type GeneratorFieldSpec,
 } from '../../../generators';
@@ -188,7 +189,7 @@ export function generatorSections(
     canvasHeight: canvasSize.height,
     params: item.generatorParams,
   };
-  const fields = spec.fields.filter((field) => !field.shownIn).map((field) =>
+  const fields = spec.fields.filter((field) => !gradientOwnerOf(spec.fields, field.key)).map((field) =>
     generatorField(item.generatorParams.generatorType, field, field.getBounds?.(boundsContext) ?? {}),
   );
   return [openSection('generator', spec.label, fields), OPACITY_SECTION, BLUR_SECTION];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeGradientEndpoints } from '../geometry/gradientGeometry';
+import { computeGradientEndpoints } from '../color/gradientLine';
 import { resolveTextPaint } from './textPaint';
 
 const item = { fill: '#ff000080', secondaryFill: '#0000ff', gradientEnabled: false, gradientAngle: 90 };
