@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { Graphics, Texture } from 'pixi.js';
+import { Graphics, Texture, type Sprite } from 'pixi.js';
 
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { ImageCanvasItem } from '../../../document/documentTypes';
@@ -12,6 +12,7 @@ import { drawImagePlaceholder } from './imagePlaceholder';
 import { rasteriseSvgImage } from './svgRaster';
 import { useCanvasTexture } from './useCanvasTexture';
 import { computeSvgPixelScale } from './svgRasterScale';
+import { useExportRaster } from './exportRasters';
 
 /** An image item's picture, clipped to its box, or a placeholder while it loads or once it has failed. */
 
@@ -99,6 +100,25 @@ export const PixiImageContent = memo(function PixiImageContent({
   // Pixi does not record one list of filters given in place of another.
   useFrameFor(adjustmentFilters);
 
+  // An export draws an SVG source again for its own resolution (B104), as a
+  // screen at 100% with that pixel ratio would, unless the raster shown
+  // already is that size.
+  const [sprite, setSprite] = useState<Sprite | null>(null);
+  useExportRaster(isSvgSource ? sprite : null, (resolution) => {
+    if (!imageElement) return null;
+    const exportScale = computeSvgPixelScale({
+      originalWidth: item.originalWidth,
+      originalHeight: item.originalHeight,
+      presentationWidth: presentation.width,
+      presentationHeight: presentation.height,
+      zoom: 1,
+      devicePixelRatio: resolution,
+      maxTextureSize: getMaxTextureSize(),
+    });
+    if (exportScale === svgPixelScale) return null;
+    return rasteriseSvgImage(imageElement, item.originalWidth * exportScale, item.originalHeight * exportScale);
+  });
+
   const drawClipMask = useCallback(
     (g: Graphics) => {
       g.clear();
@@ -129,6 +149,7 @@ export const PixiImageContent = memo(function PixiImageContent({
         eventMode="none"
       >
         <pixiSprite
+          ref={setSprite}
           texture={texture}
           width={presentation.width}
           height={presentation.height}

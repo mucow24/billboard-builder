@@ -89,7 +89,7 @@ export function useExportCapture({ appRef, exportContainerRef }: UseExportCaptur
           contentHeight: rect.height,
           pixelRatio,
           afterChange: false,
-          screenText: false,
+          screenPictures: false,
         });
         return canvas.toDataURL('image/png');
       },

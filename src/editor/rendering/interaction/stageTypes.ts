@@ -18,12 +18,13 @@ export interface StageExportOptions {
    */
   afterChange: boolean;
   /**
-   * Take the text as the screen draws it, at the screen's resolution, instead
-   * of drawing it again at the export's (B3): for the library's preview
-   * thumbnail, made at every save, which would pay that redraw each time.
-   * False for every file.
+   * Take the pictures the screen draws for its zoom as they are, instead of
+   * drawing them again at the export's resolution: its text (B3), its
+   * generators and its SVG images (B104). For the library's preview
+   * thumbnail, made at every save to the library, which would pay those
+   * redraws each time and needs no exact pixels. False for every file.
    */
-  screenText: boolean;
+  screenPictures: boolean;
 }
 
 /**

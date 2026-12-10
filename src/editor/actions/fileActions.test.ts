@@ -659,7 +659,7 @@ describe('importImageFiles, and what the PNG export asks of the canvas', () => {
       pixelRatio: 1,
       afterChange: false,
       // A file: its text drawn at the export's resolution (B3).
-      screenText: false,
+      screenPictures: false,
     });
     expect(downloadBlobMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,stage', 'Untitled canvas.png');
   });
