@@ -107,3 +107,21 @@ describe('buildTextLayers', () => {
     }
   });
 });
+
+describe('where text is placed', () => {
+  // B99: a zoom shows the old picture scaled until the zoom settles, then the
+  // text is drawn again at the new resolution. Placed on that resolution's
+  // texels, it moved by up to half an old texel times the zoom step. It is
+  // placed on whole px of the canvas instead, the same at every resolution.
+  it('places a text and its fragments the same at every resolution', () => {
+    const centred = createTextItem({ text: 'Billboard Hxgy\nego', fontSize: 33, width: 301, align: 'center', lineHeight: 1.13 });
+    const places = (resolution: number) => ({
+      layers: buildTextLayers(centred, resolution).map(({ key, x, y }) => ({ key, x, y })),
+      fragments: buildRichTextFragments(centred, parseRichText('Billboard <b>Hxgy</b>\nego').runs, resolution)?.texts.map(
+        ({ key, x, y }) => ({ key, x, y }),
+      ),
+    });
+    const atHundred = places(1);
+    for (const resolution of [1.25, 1.5, 1.8, 3, 3.9375, 6]) expect(places(resolution)).toEqual(atHundred);
+  });
+});

@@ -57,9 +57,18 @@ export function capHeightOf(
 }
 
 /**
- * `offset` rounded to whole texels at `resolution`, the number of texels per px
- * the text is rasterised at. Text moved by a fraction of a texel is drawn
- * between the pixels its texture was rasterised for and turns soft.
+ * The grid a text's offsets inside its item are put on, in texels per px:
+ * whole px of the canvas, on screen at every zoom and device pixel ratio and
+ * in every export (B99). A grid that changed with the zoom moved the text
+ * each time it was drawn again for one; one that changed with the display
+ * would make an export redraw the screen's text wherever their grids differ,
+ * or make a file depend on the display it was exported from.
+ */
+export const TEXT_PLACEMENT_GRID = 1;
+
+/**
+ * `offset` rounded to whole texels at `resolution`, a number of texels per px
+ * (the canvas passes `TEXT_PLACEMENT_GRID`).
  */
 export function snapOffsetToTexels(offset: number, resolution: number): number {
   if (!Number.isFinite(offset)) return 0;

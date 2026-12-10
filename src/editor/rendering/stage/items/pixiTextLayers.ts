@@ -13,7 +13,7 @@ import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../../fonts
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { canvasTextMeasure } from '../../../text/canvasTextMeasurer';
-import { measureFirstBaseline, snapOffsetToTexels } from '../../../text/textBaseline';
+import { measureFirstBaseline, snapOffsetToTexels, TEXT_PLACEMENT_GRID } from '../../../text/textBaseline';
 import { textDecorationRects } from '../../../text/textDecoration';
 import type { TextDecorationRect } from '../../../text/textDecoration';
 import { measureTextTop } from '../../../text/textHeight';
@@ -233,11 +233,12 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
 
   // Pixi draws the first baseline where the ink of accented capitals puts it;
   // the layer wants its capitals centred in the line box (see `textBaseline`).
-  // The whole text is moved by the difference, in whole texels so that the
-  // texture is still shown texel for texel. So is the block of centred and
-  // right-aligned lines: by up to half a texel from where it would be.
-  const textX = item.padding.left + snapOffsetToTexels(shift, resolution);
-  textY += snapOffsetToTexels(measureTextBaselineShift(item, baseStyle), resolution);
+  // The whole text is moved by the difference, in whole px of the canvas, and
+  // so is the block of centred and right-aligned lines: by up to half a px
+  // from where it would be. The same at every zoom, so that drawing the text
+  // again for one does not move it (`TEXT_PLACEMENT_GRID`, B99).
+  const textX = item.padding.left + snapOffsetToTexels(shift, TEXT_PLACEMENT_GRID);
+  textY += snapOffsetToTexels(measureTextBaselineShift(item, baseStyle), TEXT_PLACEMENT_GRID);
 
   // The gradient runs across the item's box, which starts this far into the
   // texture: the padding, less where the text sits inside the box.
@@ -406,8 +407,9 @@ export function buildRichTextFragments(
 
     // `item` gives the baseline wanted, `layoutStyle` where Pixi draws this
     // fragment's font: the difference moves the fragment onto the shared line.
-    const x = snapOffsetToTexels(left, resolution);
-    const shift = snapOffsetToTexels(measureTextBaselineShift(item, layoutStyle), resolution);
+    // On whole px of the canvas, as in `buildTextLayers` (B99).
+    const x = snapOffsetToTexels(left, TEXT_PLACEMENT_GRID);
+    const shift = snapOffsetToTexels(measureTextBaselineShift(item, layoutStyle), TEXT_PLACEMENT_GRID);
     const y = lineTop + shift;
 
     const paint = fragment.run.paint;

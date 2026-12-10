@@ -22,7 +22,7 @@
 import { CanvasTextGenerator, CanvasTextMetrics, Color, TextStyle } from 'pixi.js';
 import type { TextStyleOptions } from 'pixi.js';
 
-import { snapOffsetToTexels } from '../../../text/textBaseline';
+import { snapOffsetToTexels, TEXT_PLACEMENT_GRID } from '../../../text/textBaseline';
 import { shadowBlurReach } from '../../../text/textInkOverhang';
 import { shadowCanvasRects } from '../../../text/textShadowCanvas';
 import type { TexelRect } from '../../../text/textShadowCanvas';
@@ -128,19 +128,20 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
   );
 
   // Texels are counted from the item's left edge and from the top of the first
-  // line. Across, every fragment starts on a whole texel. Down, the fragments
-  // of that line do; other lines are a fraction of a texel off wherever the
-  // line height is not a whole number of texels, and are put on the nearest.
+  // line. Every fragment is placed as its texts are, on whole px of the canvas
+  // (B99), and put on the nearest texel: a fraction of a texel off wherever
+  // the resolution is not a whole number, as other lines are wherever the line
+  // height is not a whole number of texels.
   const originY = casters[0].lineTop;
 
   const pieces = measured.map(({ caster, inkRoom }) => {
     // Padding and position as the fragment's own stroke text has them (see
     // `strokedTextPlacement`): the glyphs land on the texels its fill is on.
     const placement = strokedTextPlacement(inkRoom, strokeWidth, resolution);
-    const x = snapOffsetToTexels(caster.left, resolution) + placement.offset - placement.padding;
+    const x = snapOffsetToTexels(caster.left, TEXT_PLACEMENT_GRID) + placement.offset - placement.padding;
     const y =
       caster.lineTop +
-      snapOffsetToTexels(caster.baselineShift, resolution) +
+      snapOffsetToTexels(caster.baselineShift, TEXT_PLACEMENT_GRID) +
       placement.offset -
       placement.padding;
     const { canvasAndContext, frame } = CanvasTextGenerator.getCanvasAndContext({
