@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { edgeVignetteDarkness } from './vignetteGenerator';
+import { createFakeContext2D } from '../../test/fakeCanvasContext';
+import { callsNamed, createRecorder, type RecordedCall } from '../../test/recorder';
+import { edgeVignetteDarkness, vignetteGeneratorSpec, type VignetteGeneratorParams } from './vignetteGenerator';
 
 // A 1000 x 600 canvas whose darkening reaches 100 px in from each edge.
 const W = 1000;
@@ -44,3 +46,74 @@ describe('edge vignettes', () => {
     expect(edgeVignetteDarkness('rounded', 0, 0, W, H, -5)).toBe(0);
   });
 });
+
+describe('drawing an edge vignette', () => {
+  // The darkness is worked out on a canvas of the module's own; its context records here.
+  let sampleCalls: RecordedCall[] = [];
+  let contextAvailable = true;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function draw(width: number, height: number, overrides: Partial<VignetteGeneratorParams>) {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      if (!contextAvailable) return null;
+      const recorder = createRecorder(createFakeContext2D(this));
+      sampleCalls = recorder.calls;
+      return recorder.target;
+    } as unknown as HTMLCanvasElement['getContext']);
+    sampleCalls = [];
+    const { target: ctx, calls } = createRecorder(createFakeContext2D());
+    const params = { ...vignetteGeneratorSpec.createDefaultParams(), intensity: 1, ...overrides };
+    vignetteGeneratorSpec.draw(ctx, width, height, params, 0);
+    return calls;
+  }
+
+  /** The alpha of each sample put into the sample canvas, row by row. */
+  function sampleAlphas(): { width: number; alphas: number[] } {
+    const [[image]] = callsNamed(sampleCalls, 'putImageData') as [[ImageData]];
+    const alphas = Array.from({ length: image.width * image.height }, (_, i) => image.data[i * 4 + 3]);
+    return { width: image.width, alphas };
+  }
+
+  it('works out every sample and draws them up over the canvas, smoothed', () => {
+    const calls = draw(40, 20, { vignetteShape: 'edges', vignetteSize: 0.5 });
+
+    const { width, alphas } = sampleAlphas();
+    expect(width).toBe(40);
+    expect(alphas).toHaveLength(800);
+    // The sample at the middle of the canvas is clear; the one in its corner nearly black.
+    expect(alphas[10 * 40 + 20]).toBe(Math.round(255 * edgeVignetteDarkness('edges', 20.5, 10.5, 40, 20, 10)));
+    expect(alphas[0]).toBe(Math.round(255 * edgeVignetteDarkness('edges', 0.5, 0.5, 40, 20, 10)));
+    expect(alphas[0]).toBeGreaterThan(240);
+    expect(callsNamed(calls, 'imageSmoothingEnabled')).toEqual([[true]]);
+    expect(callsNamed(calls, 'drawImage').map(([, ...box]) => box)).toEqual([[0, 0, 40, 20]]);
+  });
+
+  it('scales the darkness by Intensity', () => {
+    draw(40, 20, { vignetteShape: 'rounded', vignetteSize: 0.5, intensity: 0.5 });
+
+    const { alphas } = sampleAlphas();
+    expect(alphas[0]).toBe(Math.round(255 * 0.5 * edgeVignetteDarkness('rounded', 0.5, 0.5, 40, 20, 10)));
+  });
+
+  it('works a canvas over 2048 px out at 2048 samples on its long side', () => {
+    draw(4096, 64, { vignetteShape: 'edges' });
+
+    const { width, alphas } = sampleAlphas();
+    expect(width).toBe(2048);
+    expect(alphas).toHaveLength(2048 * 32);
+  });
+
+  it('paints nothing at a Size of 0, or without a context to work in', () => {
+    expect(callsNamed(draw(40, 20, { vignetteShape: 'edges', vignetteSize: 0 }), 'drawImage')).toEqual([]);
+    contextAvailable = false;
+    try {
+      expect(callsNamed(draw(40, 20, { vignetteShape: 'rounded' }), 'drawImage')).toEqual([]);
+    } finally {
+      contextAvailable = true;
+    }
+  });
+});
+
