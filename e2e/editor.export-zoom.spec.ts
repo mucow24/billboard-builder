@@ -23,7 +23,7 @@ function differing(a: { r: number; g: number; b: number; a: number }[], b: typeo
 }
 
 test.describe('export at any zoom', () => {
-  for (const name of ['Burst Rays', 'Zigzags', 'Flat Grid']) {
+  for (const name of ['Burst Rays', 'Zigzags', 'Flat Grid', 'Noise']) {
     test(`B104 a ${name} layer exports the same at 300% as at 100%`, async ({ page }) => {
       await openFreshEditor(page);
       await addGenerator(page, name);

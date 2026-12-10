@@ -11,6 +11,9 @@ export type NoiseGeneratorParams = {
   seedOverride: number | null;
 };
 
+/** Mixed into the seed for colour noise's green and blue (golden ratio, 32 bits). */
+const TINT_SEED = 0x9e3779b9;
+
 let noiseCanvas: HTMLCanvasElement | null = null;
 let noiseCtx: CanvasRenderingContext2D | null = null;
 
@@ -56,11 +59,15 @@ export const noiseGeneratorSpec: GeneratorSpec<NoiseGeneratorParams> = {
     const image = noiseCtx.createImageData(columns, rows);
     const data = image.data;
     const alpha = Math.round(255 * params.intensity);
+    // Colour noise keeps each grain's grey as its red and takes green and
+    // blue from a second stream, so ticking it tints the grain rather than
+    // reshuffling it; grey noise never starts that stream.
+    const tint = params.noiseColor ? mulberry32(((params.seedOverride ?? seed) ^ TINT_SEED) >>> 0) : null;
     for (let i = 0; i < data.length; i += 4) {
       const n = Math.floor(rng() * 255);
       data[i] = n;
-      data[i + 1] = params.noiseColor ? Math.floor(rng() * 255) : n;
-      data[i + 2] = params.noiseColor ? Math.floor(rng() * 255) : n;
+      data[i + 1] = tint ? Math.floor(tint() * 255) : n;
+      data[i + 2] = tint ? Math.floor(tint() * 255) : n;
       data[i + 3] = alpha;
     }
     noiseCtx.putImageData(image, 0, 0);

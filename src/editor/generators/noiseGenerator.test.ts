@@ -123,7 +123,7 @@ describe('noiseGeneratorSpec', () => {
     expect(callsNamed(outer, 'drawImage').map(([, ...box]) => box)).toEqual([[0, 0, 20, 15]]);
   });
 
-  it('gives each grain three random channels with Color noise on, and grey without', () => {
+  it('tints each grain with Color noise on, keeping its grey as its red, and keeps grey without', () => {
     const grey = pixels(draw({ noiseColor: false }).inner)!;
     const colored = pixels(draw({ noiseColor: true }).inner)!;
 
@@ -131,7 +131,8 @@ describe('noiseGeneratorSpec', () => {
     const greyCount = (data: Uint8ClampedArray) => Array.from({ length: data.length / 4 }, (_, k) => isGrey(data, k * 4)).filter(Boolean).length;
     expect(greyCount(grey)).toBe(WIDTH * HEIGHT);
     expect(greyCount(colored)).toBeLessThan(WIDTH * HEIGHT / 10);
-    // The first channel starts as the grey's did: the same first random number.
-    expect(colored[0]).toBe(grey[0]);
+    // Ticking Color noise keeps the grain: every grain's red is its grey.
+    const reds = (data: Uint8ClampedArray) => Array.from({ length: data.length / 4 }, (_, k) => data[k * 4]);
+    expect(reds(colored)).toEqual(reds(grey));
   });
 });
