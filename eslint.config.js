@@ -19,7 +19,7 @@ export const layerTable = {
   color: [],
   generators: ['color'],
   document: ['color', 'generators'],
-  geometry: ['document'],
+  geometry: ['color', 'document'],
   core: ['document'],
   state: ['document', 'core'],
   fonts: ['document'],
