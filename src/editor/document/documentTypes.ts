@@ -54,6 +54,8 @@ export interface ImageAdjustments {
   contrast: number;
   tintColor: string;
   tintStrength: number;
+  /** Percent: 0 is grey, 100 the image as it is, 200 its colour pushed twice as far. */
+  saturation: number;
 }
 
 export interface ImageCropRect {

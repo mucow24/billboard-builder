@@ -471,6 +471,7 @@ describe('selectionInspectorModel', () => {
       'Preserve aspect ratio',
       'Brightness',
       'Contrast',
+      'Saturation',
       'Tint color',
       'Tint strength',
       'Reset crop',

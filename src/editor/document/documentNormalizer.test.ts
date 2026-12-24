@@ -228,6 +228,28 @@ describe('document normalizer', () => {
     });
   });
 
+  it('reads an image saved without Saturation as 100, and keeps Saturation within 0 to 200', () => {
+    const imageWith = (saturation: unknown) => {
+      const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 });
+      const adjustments: Record<string, unknown> = { brightness: 100, contrast: 50, tintColor: '#ffffff', tintStrength: 0 };
+      if (saturation !== undefined) adjustments.saturation = saturation;
+      return { ...image, adjustments } as unknown as ImageCanvasItem;
+    };
+    const saturationOf = (saturation: unknown) => {
+      const notes: string[] = [];
+      const [node] = normalizeProjectDocument({ version: 2, nodes: [imageWith(saturation)] }, (field) => notes.push(field)).nodes;
+      return { saturation: node?.kind === 'image' ? node.adjustments.saturation : null, notes };
+    };
+
+    expect(saturationOf(undefined)).toEqual({ saturation: 100, notes: [] });
+    expect(saturationOf(0)).toEqual({ saturation: 0, notes: [] });
+    expect(saturationOf(165)).toEqual({ saturation: 165, notes: [] });
+    expect(saturationOf(250)).toEqual({ saturation: 200, notes: ['image "Image" adjustments.saturation'] });
+    expect(saturationOf(-5)).toEqual({ saturation: 0, notes: ['image "Image" adjustments.saturation'] });
+    expect(saturationOf(Number.NaN).saturation).toBe(100);
+    expect(saturationOf('150').saturation).toBe(100);
+  });
+
   it('normalizes recursive node ordering, shadows, image adjustments, and font entries', () => {
     const imageItem = createImageItem({
       src: 'data:image/png;base64,AAA',
@@ -240,6 +262,7 @@ describe('document normalizer', () => {
       contrast: -10,
       tintColor: '',
       tintStrength: 999,
+      saturation: 250,
     };
     imageItem.crop = {
       x: -5,
@@ -299,6 +322,7 @@ describe('document normalizer', () => {
         contrast: 0,
         tintColor: '#ffffff',
         tintStrength: 100,
+        saturation: 200,
       },
       mirrorHorizontal: true,
     });

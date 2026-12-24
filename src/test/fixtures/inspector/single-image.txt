@@ -13,26 +13,32 @@
   brightness "Brightness" number
     shows {"disabled":false,"mixed":false,"value":120}
     settings {"digits":0,"max":200,"min":0,"slider":true,"sliderDetentThreshold":3,"sliderDetentValue":100,"tooltip":"Lighten or darken the image. 100 leaves it unchanged."}
-    commit 0 to image: {"adjustments":{"brightness":0,"contrast":40,"tintColor":"#ff00aa","tintStrength":25}}
-    commit 100 to image: {"adjustments":{"brightness":100,"contrast":40,"tintColor":"#ff00aa","tintStrength":25}}
-    commit 200 to image: {"adjustments":{"brightness":200,"contrast":40,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 0 to image: {"adjustments":{"brightness":0,"contrast":40,"saturation":160,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 100 to image: {"adjustments":{"brightness":100,"contrast":40,"saturation":160,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 200 to image: {"adjustments":{"brightness":200,"contrast":40,"saturation":160,"tintColor":"#ff00aa","tintStrength":25}}
   contrast "Contrast" number
     shows {"disabled":false,"mixed":false,"value":40}
     settings {"digits":0,"max":100,"min":0,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":50,"tooltip":"Difference between light and dark areas. 50 leaves the image unchanged."}
-    commit 0 to image: {"adjustments":{"brightness":120,"contrast":0,"tintColor":"#ff00aa","tintStrength":25}}
-    commit 50 to image: {"adjustments":{"brightness":120,"contrast":50,"tintColor":"#ff00aa","tintStrength":25}}
-    commit 100 to image: {"adjustments":{"brightness":120,"contrast":100,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 0 to image: {"adjustments":{"brightness":120,"contrast":0,"saturation":160,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 50 to image: {"adjustments":{"brightness":120,"contrast":50,"saturation":160,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 100 to image: {"adjustments":{"brightness":120,"contrast":100,"saturation":160,"tintColor":"#ff00aa","tintStrength":25}}
+  saturation "Saturation" number
+    shows {"disabled":false,"mixed":false,"value":160}
+    settings {"digits":0,"max":200,"min":0,"slider":true,"sliderDetentThreshold":3,"sliderDetentValue":100,"tooltip":"Strength of the colours. 0 is grey, 100 leaves the image unchanged, 200 doubles its colour."}
+    commit 0 to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":0,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 100 to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":100,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 200 to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":200,"tintColor":"#ff00aa","tintStrength":25}}
   tintColor "Tint color" color
     shows {"disabled":false,"mixed":false,"value":"#ff00aa"}
     settings {"tooltip":"Color blended over the image. Has no effect while Tint strength is 0."}
-    commit "#123456" to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#123456","tintStrength":25}}
-    commit "#abcdef80" to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#abcdef80","tintStrength":25}}
+    commit "#123456" to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":160,"tintColor":"#123456","tintStrength":25}}
+    commit "#abcdef80" to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":160,"tintColor":"#abcdef80","tintStrength":25}}
   tintStrength "Tint strength" number
     shows {"disabled":false,"mixed":false,"value":25}
     settings {"digits":0,"max":100,"min":0,"slider":true,"tooltip":"How strongly the tint color covers the image, from 0 (none) to 100 (solid color)."}
-    commit 0 to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#ff00aa","tintStrength":0}}
-    commit 50 to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#ff00aa","tintStrength":50}}
-    commit 100 to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#ff00aa","tintStrength":100}}
+    commit 0 to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":160,"tintColor":"#ff00aa","tintStrength":0}}
+    commit 50 to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":160,"tintColor":"#ff00aa","tintStrength":50}}
+    commit 100 to image: {"adjustments":{"brightness":120,"contrast":40,"saturation":160,"tintColor":"#ff00aa","tintStrength":100}}
   resetCrop "Reset crop" custom
     shows {"disabled":false,"mixed":false,"value":true}
     settings {"tooltip":"Undo the crop: fit the whole image into its current box, stretching it if the box has different proportions. Only available while the image is cropped."}

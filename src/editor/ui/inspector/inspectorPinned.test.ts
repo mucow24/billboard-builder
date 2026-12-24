@@ -73,7 +73,7 @@ function createFixtures(): Record<string, CanvasItem> {
       width: 320, height: 180, originalWidth: 640, originalHeight: 360,
     }),
     id: 'image', opacity: 0.8, blurRadius: 3, shadow: SHADOW, preserveAspectRatio: false,
-    adjustments: { brightness: 120, contrast: 40, tintColor: '#ff00aa', tintStrength: 25 },
+    adjustments: { brightness: 120, contrast: 40, tintColor: '#ff00aa', tintStrength: 25, saturation: 160 },
     // Panned inside its box, so Reset crop is available.
     sourceTransform: { x: -20, y: 0, width: 360, height: 180, rotation: 0 },
   };

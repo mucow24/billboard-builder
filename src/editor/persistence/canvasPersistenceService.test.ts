@@ -74,6 +74,7 @@ describe('CanvasPersistenceService', () => {
       contrast: 25,
       tintColor: '#abcdef',
       tintStrength: 40,
+      saturation: 30,
     };
     image.crop = {
       x: 6,

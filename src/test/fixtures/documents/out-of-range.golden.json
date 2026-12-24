@@ -220,7 +220,8 @@
             "brightness": 200,
             "contrast": 50,
             "tintColor": "#ffffff",
-            "tintStrength": 0
+            "tintStrength": 0,
+            "saturation": 100
           }
         }
       ]

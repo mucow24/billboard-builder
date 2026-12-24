@@ -39,6 +39,23 @@ export function brightnessContrastMatrix(
 }
 
 /**
+ * Saturation as SVG's `<feColorMatrix type="saturate">` defines it (Filter
+ * Effects 1): 0 is grey by luminance, 1 changes nothing, above 1 pushes each
+ * channel away from that grey. Not Pixi's `ColorMatrixFilter.saturate()`,
+ * which weighs the three channels alike. `s` is the fraction from
+ * `getRenderableImageAdjustments` (saturation / 100).
+ */
+export function saturateMatrix(s: number): ColorMatrix | null {
+  if (s === 1) return null;
+  return [
+    0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0, 0,
+    0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0, 0,
+    0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+}
+
+/**
  * Blend each channel toward a tint colour: v' = v * (1 - a) + channel * a.
  * `tintRed/Green/Blue` are 0..255; `tintAlpha` is 0..1.
  */

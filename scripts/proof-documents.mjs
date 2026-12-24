@@ -470,7 +470,16 @@ const regionMakers = [
   ["image-png", (x, y) => [imageItem("image-png", RASTER, { x: x + 32, y: y + 56, width: 192, height: 144 })]],
   ["image-cropped", (x, y) => [imageItem("image-cropped", VECTOR, { x: x + 48, y: y + 48, width: 160, height: 160, crop: { x: 40, y: 10, width: 70, height: 70 } })]],
   ["image-mirrored", (x, y) => [imageItem("image-mirrored", RASTER, { x: x + 32, y: y + 56, width: 192, height: 144, mirrorHorizontal: true })]],
-  ["image-adjusted", (x, y) => [imageItem("image-adjusted", RASTER, { x: x + 32, y: y + 56, width: 192, height: 144, adjustments: { brightness: 130, contrast: 70, tintColor: "#ff0044", tintStrength: 40 } })]],
+  ["image-adjusted", (x, y) => [
+    imageItem("image-adjusted", RASTER, { x: x + 32, y: y + 56, width: 192, height: 144, adjustments: { brightness: 130, contrast: 70, tintColor: "#ff0044", tintStrength: 40 } }),
+    // Saturation 0 and 200, a raster with a see-through strip and an SVG, in
+    // the free strip under it: a region of their own would add a row and grow
+    // the canvas, so the whole-document captures would differ in size.
+    ...[["raster-grey", RASTER, 0, 40], ["raster-boosted", RASTER, 200, 40], ["svg-grey", VECTOR, 0, 32], ["svg-boosted", VECTOR, 200, 32]].map(
+      ([name, source, saturation, height], index) =>
+        imageItem(`image-saturation-${name}`, source, { x: x + 24 + index * 56, y: y + 208, width: 48, height, adjustments: { brightness: 100, contrast: 50, tintColor: "#ffffff", tintStrength: 0, saturation } }),
+    ),
+  ]],
   ["image-rotated", (x, y) => [imageItem("image-rotated", VECTOR, { x: x + 96, y: y + 32, width: 144, height: 81, rotation: 30 })]],
   ["blur", (x, y) => [shape("rectangle", "blur", { x: x + 48, y: y + 48, width: 160, height: 160, fill: "#2563eb", blurRadius: 6 })]],
   ["shadow-rectangle", (x, y) => [shape("rectangle", "shadow-rectangle", { x: x + 32, y: y + 32, width: 160, height: 144, fill: "#facc15", shadow: SHADOW })]],

@@ -116,6 +116,7 @@ describe('document defaults', () => {
       contrast: 50,
       tintColor: '#ffffff',
       tintStrength: 0,
+      saturation: 100,
     });
   });
 

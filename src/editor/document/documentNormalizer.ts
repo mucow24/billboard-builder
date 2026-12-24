@@ -580,7 +580,7 @@ function normalizeImage(item: FileImageItem, note: NoteClamped): ImageCanvasItem
       tintColor: normalizeColor(tintColor, () => DEFAULT_IMAGE_ADJUSTMENTS.tintColor, note, 'adjustments.tintColor'),
     },
   );
-  noteMoved(note, 'adjustments', item.adjustments, adjustments, ['brightness', 'contrast', 'tintStrength']);
+  noteMoved(note, 'adjustments', item.adjustments, adjustments, ['brightness', 'contrast', 'tintStrength', 'saturation']);
   return {
     ...base,
     kind: 'image',

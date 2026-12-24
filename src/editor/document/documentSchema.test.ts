@@ -117,6 +117,7 @@ describe('document schema', () => {
       contrast: 30,
       tintColor: '#336699',
       tintStrength: 80,
+      saturation: 175,
     };
     document.nodes[0].mirrorHorizontal = true;
     document.nodes[0].crop = {
@@ -142,8 +143,24 @@ describe('document schema', () => {
         contrast: 30,
         tintColor: '#336699',
         tintStrength: 80,
+        saturation: 175,
       },
     });
+  });
+
+  it('opens an image saved before Saturation existed at 100', () => {
+    const image = createImageItem({
+      src: 'data:image/png;base64,AAA',
+      mimeType: 'image/png',
+      originalWidth: 40,
+      originalHeight: 20,
+    });
+    const file = JSON.parse(serializeProjectDocument({ ...createDefaultProjectDocument(), nodes: [image] }));
+    delete file.nodes[0].adjustments.saturation;
+
+    const parsed = parseProjectDocument(file);
+
+    expect(parsed.nodes[0]).toMatchObject({ kind: 'image', adjustments: { saturation: 100 } });
   });
 
   // B42: a tint a file gives in 3 digits loaded as black. The editor writes
