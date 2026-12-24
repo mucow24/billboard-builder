@@ -5,7 +5,7 @@ import { ClampedColorMatrixFilter } from './clampedColorMatrixFilter';
 
 describe('ClampedColorMatrixFilter', () => {
   it('clamps each channel before premultiplying again, in the WebGL program it draws with (B106)', () => {
-    const fragment = new ClampedColorMatrixFilter().glProgram.fragment;
+    const fragment = new ClampedColorMatrixFilter().glProgram.fragment ?? '';
     const clampAt = fragment.indexOf('clamp(mix(color.rgb, result.rgb, uAlpha), 0.0, 1.0)');
     expect(clampAt).toBeGreaterThan(-1);
     expect(fragment.indexOf('rgb *= result.a')).toBeGreaterThan(clampAt);
