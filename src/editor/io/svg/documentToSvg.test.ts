@@ -288,7 +288,7 @@ describe('documentToSvg — image', () => {
 
   it('applies the colour adjustments to the picture with the canvas matrices', () => {
     const svg = svgOf([
-      imageWith({ adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 } }),
+      imageWith({ adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50, saturation: 100 } }),
     ]);
     const filterId = framedImage(svg).picture?.filter?.match(/^url\(#(adj-\d+)\)$/)?.[1];
     const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector(`filter#${filterId}`);
@@ -299,6 +299,28 @@ describe('documentToSvg — image', () => {
       '1 0 0 0 0.2 0 1 0 0 0.2 0 0 1 0 0.2 0 0 0 1 0',
       '0.5 0 0 0 0.5 0 0.5 0 0 0 0 0 0.5 0 0 0 0 0 1 0',
     ]);
+  });
+
+  it('saturates between brightness/contrast and tint, with the canvas matrix', () => {
+    const svg = svgOf([
+      imageWith({ adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50, saturation: 0 } }),
+    ]);
+    const filterId = framedImage(svg).picture?.filter?.match(/^url\(#(adj-\d+)\)$/)?.[1];
+    const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector(`filter#${filterId}`);
+    const matrices = Array.from(filter?.querySelectorAll('feColorMatrix') ?? [], (m) => m.getAttribute('values'));
+    expect(matrices).toEqual([
+      '1 0 0 0 0.2 0 1 0 0 0.2 0 0 1 0 0.2 0 0 0 1 0',
+      '0.213 0.715 0.072 0 0 0.213 0.715 0.072 0 0 0.213 0.715 0.072 0 0 0 0 0 1 0',
+      '0.5 0 0 0 0.5 0 0.5 0 0 0 0 0 0.5 0 0 0 0 0 1 0',
+    ]);
+  });
+
+  it('adds a filter for Saturation alone, and none at 100', () => {
+    const saturated = svgOf([imageWith({ adjustments: { brightness: 100, contrast: 50, tintColor: '#ffffff', tintStrength: 0, saturation: 200 } })]);
+    expect(saturated.match(/<feColorMatrix /g)).toHaveLength(1);
+    expect(saturated).toContain('values="1.787 -0.715 -0.072 0 0 -0.213 1.285 -0.072 0 0 -0.213 -0.715 1.928 0 0 0 0 0 1 0"');
+    const neutral = svgOf([imageWith({ adjustments: { brightness: 100, contrast: 50, tintColor: '#ffffff', tintStrength: 0, saturation: 100 } })]);
+    expect(neutral).not.toContain('<filter');
   });
 
   it('adds no filter for an image without adjustments', () => {
@@ -1201,7 +1223,7 @@ describe('documentToSvg — definition ids', () => {
             originalHeight: 40,
           }),
           id: HOSTILE_ID,
-          adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 },
+          adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50, saturation: 100 },
         },
         createTextItem({ id: HOSTILE_ID, text: 'AB', fontWeight: 'bold', ...GRADIENT, ...OUTLINE, shadow: SHADOW }),
         createTextItem({

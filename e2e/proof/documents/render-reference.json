@@ -1071,6 +1071,206 @@
       }
     },
     {
+      "id": "image-saturation-raster-grey",
+      "kind": "image",
+      "name": "image-saturation-raster-grey",
+      "x": 1048,
+      "y": 720,
+      "width": 48,
+      "height": 40,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAYAAAChS3wfAAAA+UlEQVR4AeXBQbFQUQxAsTBz6gUxTwTOvokrEAdlT5Nf/P4TQgghhDwhhBBCyCeEEEIIeUIIIYSQTwghhBDyhBBCCCGfEEIIIeQJIYQQQsZpGadlnJZxWsZpGf/y4z+WcVrm2X12z+6ze3af3bP7bDJOyzgt47SM0zJOyzgt47TMZ/fsPrtn99k9u8/u2WSclnFaxmkZp2WclnFaxmmZZ/fZPbvP7tl9ds/us8k4LeO0jNMyTss4LeO0jNMyn92z++ye3Wf37D67Z5NxWsZpGadlnJZxWsZpGadlnt1n9+w+u2f32T27zybjtIzTMk7LOC3jtIzTMk77C4iIG4DFJ4VGAAAAAElFTkSuQmCC",
+      "mimeType": "image/png",
+      "originalWidth": 64,
+      "originalHeight": 48,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 64,
+        "height": 48
+      },
+      "mirrorHorizontal": false,
+      "preserveAspectRatio": true,
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0,
+        "saturation": 0
+      },
+      "sourceTransform": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 40,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "image-saturation-raster-boosted",
+      "kind": "image",
+      "name": "image-saturation-raster-boosted",
+      "x": 1104,
+      "y": 720,
+      "width": 48,
+      "height": 40,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAYAAAChS3wfAAAA+UlEQVR4AeXBQbFQUQxAsTBz6gUxTwTOvokrEAdlT5Nf/P4TQgghhDwhhBBCyCeEEEIIeUIIIYSQTwghhBDyhBBCCCGfEEIIIeQJIYQQQsZpGadlnJZxWsZpGf/y4z+WcVrm2X12z+6ze3af3bP7bDJOyzgt47SM0zJOyzgt47TMZ/fsPrtn99k9u8/u2WSclnFaxmkZp2WclnFaxmmZZ/fZPbvP7tl9ds/us8k4LeO0jNMyTss4LeO0jNMyn92z++ye3Wf37D67Z5NxWsZpGadlnJZxWsZpGadlnt1n9+w+u2f32T27zybjtIzTMk7LOC3jtIzTMk77C4iIG4DFJ4VGAAAAAElFTkSuQmCC",
+      "mimeType": "image/png",
+      "originalWidth": 64,
+      "originalHeight": 48,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 64,
+        "height": 48
+      },
+      "mirrorHorizontal": false,
+      "preserveAspectRatio": true,
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0,
+        "saturation": 200
+      },
+      "sourceTransform": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 40,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "image-saturation-svg-grey",
+      "kind": "image",
+      "name": "image-saturation-svg-grey",
+      "x": 1160,
+      "y": 720,
+      "width": 48,
+      "height": 32,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIHZpZXdCb3g9IjAgMCAxNjAgOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiMxMTE4MjciLz48Y2lyY2xlIGN4PSI0NSIgY3k9IjQ1IiByPSIyNCIgZmlsbD0iIzIyZDNlZSIvPjxyZWN0IHg9IjgyIiB5PSIyMCIgd2lkdGg9IjQyIiBoZWlnaHQ9IjUwIiByeD0iOCIgZmlsbD0iI2Y5NzMxNiIvPjxwYXRoIGQ9Ik0xMCA4MCBMNjAgMTAgTDExMCA4MCBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNhM2U2MzUiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==",
+      "mimeType": "image/svg+xml",
+      "originalWidth": 160,
+      "originalHeight": 90,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 160,
+        "height": 90
+      },
+      "mirrorHorizontal": false,
+      "preserveAspectRatio": true,
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0,
+        "saturation": 0
+      },
+      "sourceTransform": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 32,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "image-saturation-svg-boosted",
+      "kind": "image",
+      "name": "image-saturation-svg-boosted",
+      "x": 1216,
+      "y": 720,
+      "width": 48,
+      "height": 32,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIHZpZXdCb3g9IjAgMCAxNjAgOTAiPjxyZWN0IHdpZHRoPSIxNjAiIGhlaWdodD0iOTAiIGZpbGw9IiMxMTE4MjciLz48Y2lyY2xlIGN4PSI0NSIgY3k9IjQ1IiByPSIyNCIgZmlsbD0iIzIyZDNlZSIvPjxyZWN0IHg9IjgyIiB5PSIyMCIgd2lkdGg9IjQyIiBoZWlnaHQ9IjUwIiByeD0iOCIgZmlsbD0iI2Y5NzMxNiIvPjxwYXRoIGQ9Ik0xMCA4MCBMNjAgMTAgTDExMCA4MCBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNhM2U2MzUiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==",
+      "mimeType": "image/svg+xml",
+      "originalWidth": 160,
+      "originalHeight": 90,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 160,
+        "height": 90
+      },
+      "mirrorHorizontal": false,
+      "preserveAspectRatio": true,
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0,
+        "saturation": 200
+      },
+      "sourceTransform": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 32,
+        "rotation": 0
+      }
+    },
+    {
       "id": "image-rotated",
       "kind": "image",
       "name": "image-rotated",

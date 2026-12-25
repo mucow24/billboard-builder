@@ -633,7 +633,8 @@
             "brightness": 120,
             "contrast": 60,
             "tintColor": "#ff00ff",
-            "tintStrength": 25
+            "tintStrength": 25,
+            "saturation": 100
           }
         }
       ]

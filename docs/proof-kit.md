@@ -19,7 +19,7 @@ driver and the Chrome build.
   all nine generators, blur, shadow, rotation, scale, opacity and groups, in
   36 regions listed in `render-reference.cells.json`. A broken image, `image-broken`,
   whose source is not an image, sits in the free corner of group-opacity's
-  region, so the captures hold the broken-image marker.
+  region, so the captures hold the broken-image marker. Four small images at Saturation 0 and 200 (the raster, with its see-through strip, and the SVG) sit in the free strip of `image-adjusted`'s region, for the same reason.
 - `scripts/proof-documents.mjs` writes all four files. Cells, item boxes,
   padding and canvas sizes are on a grid of 8 px, so a cell starts on a whole
   texel at resolutions such as 1.25 and 1.875. `scripts/proofDocuments.test.mjs`

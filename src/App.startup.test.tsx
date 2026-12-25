@@ -262,7 +262,7 @@ describe('App autosave', () => {
       originalWidth: 40,
       originalHeight: 20,
     });
-    image.adjustments = { brightness: 140, contrast: 20, tintColor: '#123456', tintStrength: 60 };
+    image.adjustments = { brightness: 140, contrast: 20, tintColor: '#123456', tintStrength: 60, saturation: 140 };
 
     act(() => {
       useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem({ id: 'first' })] });
@@ -274,7 +274,7 @@ describe('App autosave', () => {
       expect(stored?.nodes.map((node) => node.id)).toEqual(['first', image.id]);
       expect(stored?.nodes[1]).toMatchObject({
         kind: 'image',
-        adjustments: { brightness: 140, contrast: 20, tintColor: '#123456', tintStrength: 60 },
+        adjustments: { brightness: 140, contrast: 20, tintColor: '#123456', tintStrength: 60, saturation: 140 },
       });
     });
   });

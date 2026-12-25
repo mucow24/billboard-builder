@@ -23,7 +23,7 @@ function adjustmentChange(item: CanvasItem, changes: Partial<ImageAdjustments>):
 }
 
 function adjustmentField(
-  key: 'brightness' | 'contrast' | 'tintStrength',
+  key: 'brightness' | 'contrast' | 'saturation' | 'tintStrength',
   label: string,
   tooltip: string,
   settings: NumberSettings,
@@ -75,6 +75,12 @@ export const IMAGE_SECTIONS: readonly Section[] = [
       sliderDetentThreshold: 2,
       sliderDetentValue: 50,
     }),
+    adjustmentField(
+      'saturation',
+      'Saturation',
+      'Strength of the colours. 0 is grey, 100 leaves the image unchanged, 200 doubles its colour.',
+      { max: 200, sliderDetentThreshold: 3, sliderDetentValue: 100 },
+    ),
     {
       widget: 'color',
       key: 'tintColor',

@@ -2,11 +2,11 @@ import type { Filter } from 'pixi.js';
 
 import type { ImageCanvasItem } from '../../../document/documentTypes';
 import { getRenderableImageAdjustments } from '../../../document/renderableImageAdjustments';
-import { brightnessContrastMatrix, tintMatrix } from '../../../color/colorMatrix';
+import { brightnessContrastMatrix, saturateMatrix, tintMatrix } from '../../../color/colorMatrix';
 import { ClampedColorMatrixFilter } from '../filters/clampedColorMatrixFilter';
 
 // ---------------------------------------------------------------------------
-// Image adjustment filters (brightness, contrast, tint)
+// Image adjustment filters (brightness and contrast, saturation, tint, in that order)
 // ---------------------------------------------------------------------------
 
 export function buildImageAdjustmentFilters(
@@ -24,6 +24,14 @@ export function buildImageAdjustmentFilters(
   if (brightnessContrast) {
     const cm = new ClampedColorMatrixFilter();
     cm.matrix = brightnessContrast as typeof cm.matrix;
+    filters.push(cm);
+  }
+
+  // Before the tint, so a tint keeps its own colour at Saturation 0.
+  const saturation = saturateMatrix(adj.saturation);
+  if (saturation) {
+    const cm = new ClampedColorMatrixFilter();
+    cm.matrix = saturation as typeof cm.matrix;
     filters.push(cm);
   }
 

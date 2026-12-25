@@ -14,6 +14,7 @@ import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
 import { shapeStrokeOf } from '../../geometry/shapeDrawing';
 import {
   brightnessContrastMatrix,
+  saturateMatrix,
   tintMatrix,
   type ColorMatrix,
 } from '../../color/colorMatrix';
@@ -358,12 +359,13 @@ export function imageShape(item: ImageCanvasItem, defs: string[], ids: SvgIds): 
   );
 }
 
-/** An image's brightness, contrast and tint as an SVG filter, in the canvas's order; null when they change nothing. */
+/** An image's brightness and contrast, saturation and tint as an SVG filter, in the canvas's order; null when they change nothing. */
 function imageAdjustmentFilterDef(id: string, item: ImageCanvasItem): string | null {
   const adj = getRenderableImageAdjustments(item.adjustments);
   if (!adj.isActive) return null;
   const matrices = [
     brightnessContrastMatrix(adj.brightness, adj.contrast),
+    saturateMatrix(adj.saturation),
     tintMatrix(adj.tintRed, adj.tintGreen, adj.tintBlue, adj.tintAlpha),
   ].filter((m): m is ColorMatrix => m !== null);
   if (matrices.length === 0) return null;

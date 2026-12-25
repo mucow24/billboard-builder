@@ -7,6 +7,7 @@ export const DEFAULT_IMAGE_ADJUSTMENTS: ImageAdjustments = {
   contrast: 50,
   tintColor: '#ffffff',
   tintStrength: 0,
+  saturation: 100,
 } as const;
 
 export function normalizeImageAdjustments(
@@ -36,6 +37,12 @@ export function normalizeImageAdjustments(
       DEFAULT_IMAGE_ADJUSTMENTS.tintStrength,
       0,
       100,
+    ),
+    saturation: clampFinite(
+      adjustments?.saturation ?? DEFAULT_IMAGE_ADJUSTMENTS.saturation,
+      DEFAULT_IMAGE_ADJUSTMENTS.saturation,
+      0,
+      200,
     ),
   };
 }

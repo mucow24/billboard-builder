@@ -284,7 +284,7 @@ export function everyItemKindItems(): CanvasItem[] {
       sourceTransform: { x: -52, y: -16, width: 422, height: 194, rotation: 3 },
       mirrorHorizontal: true,
       preserveAspectRatio: false,
-      adjustments: { brightness: 120, contrast: 70, tintColor: '#ff00ff', tintStrength: 25 },
+      adjustments: { brightness: 120, contrast: 70, tintColor: '#ff00ff', tintStrength: 25, saturation: 160 },
     },
     ...getAllGenerators().map((spec, index) => generatorItem(spec.type, index)),
   ];

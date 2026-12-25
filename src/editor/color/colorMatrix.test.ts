@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   IDENTITY_COLOR_MATRIX,
   brightnessContrastMatrix,
+  saturateMatrix,
   tintMatrix,
 } from './colorMatrix';
 
@@ -47,6 +48,38 @@ describe('tintMatrix', () => {
     expect(m[12]).toBeCloseTo(0.5, 6);
     expect(m[14]).toBeCloseTo(0, 6); // b/255 * a
     expect(m[18]).toBeCloseTo(1, 6);
+  });
+});
+
+/** feColorMatrix type="saturate", as the Filter Effects spec writes it. */
+function specSaturate(s: number) {
+  return [
+    0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0, 0,
+    0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0, 0,
+    0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+}
+
+describe('saturateMatrix', () => {
+  it('returns null at 1, where it changes nothing', () => {
+    expect(saturateMatrix(1)).toBeNull();
+  });
+
+  it.each([0, 0.5, 1.5, 2])("is SVG's saturate matrix at %s", (s) => {
+    const m = saturateMatrix(s)!;
+    specSaturate(s).forEach((value, index) => expect(m[index]).toBeCloseTo(value, 9));
+  });
+
+  it('turns every colour grey at 0, by luminance', () => {
+    const m = saturateMatrix(0)!;
+    for (const row of [0, 5, 10]) expect(m.slice(row, row + 3)).toEqual([0.213, 0.715, 0.072]);
+  });
+
+  it('leaves a grey grey at any amount, and alpha alone', () => {
+    const m = saturateMatrix(2)!;
+    for (const row of [0, 5, 10]) expect(m[row] + m[row + 1] + m[row + 2]).toBeCloseTo(1, 9);
+    expect(m.slice(15)).toEqual([0, 0, 0, 1, 0]);
   });
 });
 

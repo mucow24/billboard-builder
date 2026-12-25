@@ -30,6 +30,8 @@ const ImageAdjustmentsSchema = z.object({
   contrast: z.number(),
   tintColor: ColorSchema,
   tintStrength: z.number(),
+  // Files saved before Saturation have none; it reads as 100.
+  saturation: z.number().optional(),
 });
 
 const ImageCropRectSchema = z.object({

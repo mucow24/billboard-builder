@@ -9,6 +9,8 @@ export interface RenderableImageAdjustments {
   tintGreen: number;
   tintBlue: number;
   tintAlpha: number;
+  /** A fraction: 1 changes nothing. */
+  saturation: number;
   isActive: boolean;
 }
 
@@ -26,7 +28,8 @@ export function getRenderableImageAdjustments(
   const brightness = (normalized.brightness - 100) / 100;
   const contrast = (normalized.contrast - 50) * 2;
   const tintAlpha = normalized.tintStrength / 100;
-  const isActive = brightness !== 0 || contrast !== 0 || tintAlpha > 0;
+  const saturation = normalized.saturation / 100;
+  const isActive = brightness !== 0 || contrast !== 0 || tintAlpha > 0 || saturation !== 1;
 
   return {
     brightness,
@@ -35,6 +38,7 @@ export function getRenderableImageAdjustments(
     tintGreen: tint.green,
     tintBlue: tint.blue,
     tintAlpha,
+    saturation,
     isActive,
   };
 }
